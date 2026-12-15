@@ -44,3 +44,15 @@ def test_evidence_upload_valid_and_invalid(client):
     assert ev["analysis"]["exif_present"] is False
     assert "0 risk penalty" in ev["analysis"]["exif_policy_note"]
     assert ev["analysis"]["phash"]
+
+    # Re-uploading identical image on a different claim triggers cross-claim duplicate detection
+    buf.seek(0)
+    dup = client.post(
+        "/api/v1/evidence/upload",
+        headers=hdr,
+        data={"claim_id": "CLM-2074", "analyst_note": "Duplicate image test"},
+        files={"file": ("dup_evidence.png", buf.read(), "image/png")},
+    )
+    assert dup.status_code == 201
+    matches = dup.json().get("duplicate_matches", [])
+    assert any(m["claim_id"] == "CLM-2085" and m["match_type"] == "exact_sha256" for m in matches)

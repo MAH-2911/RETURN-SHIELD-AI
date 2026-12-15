@@ -109,6 +109,13 @@ export interface EvidenceRecord {
   content_type: string
   sha256: string
   file_size_bytes: number
+  duplicate_matches?: Array<{
+    evidence_id: string
+    claim_id: string
+    filename: string
+    match_type: string
+    hamming_distance: number
+  }>
   analyst_note?: string
   uploaded_by: string
   uploaded_at: string

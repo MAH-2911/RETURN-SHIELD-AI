@@ -1,6 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel } from '@/components/RiskBadge'
+import { useAuth } from '@/context/AuthContext'
 import { formatDateDDMMMYYYY, formatDateTimeIST } from '@/utils/format'
 
 interface SystemSettingsResponse {
@@ -46,9 +48,40 @@ interface SystemSettingsResponse {
 }
 
 export function SystemSettingsPage() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const isAdmin = user?.role === 'System Administrator'
+  const [highMin, setHighMin] = useState(60)
+  const [critMin, setCritMin] = useState(80)
+  const [saveMsg, setSaveMsg] = useState<string | null>(null)
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['system-settings'],
     queryFn: () => apiFetch<SystemSettingsResponse>('/system/settings'),
+  })
+
+  useEffect(() => {
+    if (data?.agents_and_models?.active_thresholds) {
+      setHighMin(data.agents_and_models.active_thresholds.high_risk_min ?? 60)
+      setCritMin(data.agents_and_models.active_thresholds.critical_risk_min ?? 80)
+    }
+  }, [data])
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: () =>
+      apiFetch('/system/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          high_risk_min: Number(highMin),
+          critical_risk_min: Number(critMin),
+        }),
+      }),
+    onSuccess: () => {
+      setSaveMsg('System thresholds updated in MongoDB & logged to Audit Trail.')
+      queryClient.invalidateQueries({ queryKey: ['system-settings'] })
+      queryClient.invalidateQueries({ queryKey: ['policies'] })
+    },
+    onError: (err) => setSaveMsg(err instanceof Error ? err.message : 'Update failed'),
   })
 
   if (isLoading) return <LoadingPanel label="Inspecting MongoDB connection and system health..." />
@@ -180,6 +213,62 @@ export function SystemSettingsPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+        <header className="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+          <div>
+            <h2 className="font-title text-title-md text-text-primary">Risk Threshold Controls</h2>
+            <p className="font-body text-body-sm text-text-secondary">
+              Administrator-only threshold controls persisted to the active policy in MongoDB.
+            </p>
+          </div>
+          {!isAdmin && (
+            <span className="px-gutter-sm py-0.5 rounded-xs bg-surface-secondary border border-border text-label-sm font-label text-text-secondary">
+              Read-Only ({user?.role})
+            </span>
+          )}
+        </header>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md items-end">
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="text-label-md font-label text-text-primary">High-Risk Minimum Score</span>
+            <input
+              type="number"
+              min={40}
+              max={79}
+              disabled={!isAdmin}
+              value={highMin}
+              onChange={(e) => setHighMin(Number(e.target.value))}
+              className="rounded-sm border-border text-body-md tabular-nums disabled:bg-surface-secondary"
+            />
+          </label>
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="text-label-md font-label text-text-primary">Critical-Risk Minimum Score</span>
+            <input
+              type="number"
+              min={70}
+              max={95}
+              disabled={!isAdmin}
+              value={critMin}
+              onChange={(e) => setCritMin(Number(e.target.value))}
+              className="rounded-sm border-border text-body-md tabular-nums disabled:bg-surface-secondary"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={!isAdmin || saveSettingsMutation.isPending}
+            onClick={() => {
+              setSaveMsg(null)
+              saveSettingsMutation.mutate()
+            }}
+            className="px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover disabled:opacity-50"
+          >
+            {saveSettingsMutation.isPending ? 'Saving...' : 'Save Thresholds'}
+          </button>
+        </div>
+        {saveMsg && (
+          <p className="text-body-sm text-risk-low-text">{saveMsg}</p>
+        )}
       </section>
 
       <section className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">

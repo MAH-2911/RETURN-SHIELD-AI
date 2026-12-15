@@ -136,3 +136,57 @@ def analyze_image_evidence(
             "They do not independently prove physical product identity, deliberate damage, or empty-box claims."
         ),
     }
+
+
+def find_duplicate_evidence(
+    db: Any,
+    claim_id: str,
+    sha256_hex: str | None,
+    phash_hex: str | None,
+    phash_threshold: int = 5,
+) -> list[dict[str, Any]]:
+    """Detect exact SHA-256 or near-duplicate perceptual-hash images reused across other claims."""
+    matches: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    if sha256_hex:
+        for other in db["evidence"].find(
+            {"claim_id": {"$ne": claim_id}, "sha256": sha256_hex},
+            {"evidence_id": 1, "claim_id": 1, "filename": 1},
+        ):
+            ev_id = other["evidence_id"]
+            seen_ids.add(ev_id)
+            matches.append({
+                "evidence_id": ev_id,
+                "claim_id": other["claim_id"],
+                "filename": other.get("filename", ""),
+                "match_type": "exact_sha256",
+                "hamming_distance": 0,
+            })
+
+    if phash_hex:
+        try:
+            target_hash = imagehash.hex_to_hash(phash_hex)
+            for other in db["evidence"].find(
+                {"claim_id": {"$ne": claim_id}},
+                {"evidence_id": 1, "claim_id": 1, "filename": 1, "analysis.phash": 1},
+            ):
+                ev_id = other["evidence_id"]
+                if ev_id in seen_ids:
+                    continue
+                other_phash = (other.get("analysis") or {}).get("phash")
+                if not other_phash:
+                    continue
+                dist = int(target_hash - imagehash.hex_to_hash(other_phash))
+                if dist <= phash_threshold:
+                    matches.append({
+                        "evidence_id": ev_id,
+                        "claim_id": other["claim_id"],
+                        "filename": other.get("filename", ""),
+                        "match_type": "near_duplicate_phash",
+                        "hamming_distance": dist,
+                    })
+        except Exception:
+            pass
+
+    return matches

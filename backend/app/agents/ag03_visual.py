@@ -2,13 +2,13 @@ from pathlib import Path
 from typing import Any
 from app.agents.base import BaseSpecialistAgent
 from app.core.config import get_settings
-from app.cv.evidence import analyze_image_evidence, ensure_catalog_reference_image
+from app.cv.evidence import analyze_image_evidence, ensure_catalog_reference_image, find_duplicate_evidence
 
 
 class VisualEvidenceAgent(BaseSpecialistAgent):
     agent_code = "AG-03"
     agent_name = "Visual Evidence Agent"
-    tools_used = ["phash_compare", "opencv_histogram_diff", "tesseract_ocr_adapter"]
+    tools_used = ["phash_compare", "duplicate_image_detector", "opencv_histogram_diff", "tesseract_ocr_adapter"]
 
     def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         db = context["db"]
@@ -48,6 +48,7 @@ class VisualEvidenceAgent(BaseSpecialistAgent):
         best_analysis = None
         highest_mismatch_score = 0.0
         findings: list[dict[str, Any]] = []
+        duplicate_hits: list[dict[str, Any]] = []
 
         for ev in evidence_docs:
             # Prefer live disk re-analysis when file exists; otherwise use persisted CV metadata
@@ -56,6 +57,14 @@ class VisualEvidenceAgent(BaseSpecialistAgent):
                 analysis = analyze_image_evidence(disk_path, reference_path=ref_img_path, enable_ocr=True)
             else:
                 analysis = ev.get("analysis") or {}
+
+            dups = find_duplicate_evidence(
+                db,
+                claim_id=claim_id,
+                sha256_hex=ev.get("sha256") or analysis.get("sha256"),
+                phash_hex=analysis.get("phash"),
+            )
+            duplicate_hits.extend(dups)
 
             phash_sim = analysis.get("phash_similarity_pct")
             hist_sim = analysis.get("histogram_similarity_pct")
@@ -72,6 +81,9 @@ class VisualEvidenceAgent(BaseSpecialistAgent):
 
             if hist_sim is not None and hist_sim < 65.0:
                 score += 22.0
+
+            if dups:
+                score += 35.0
 
             # Check expected OCR tokens only if OCR actually extracted text
             if ocr_text and expected_tokens:
@@ -90,6 +102,19 @@ class VisualEvidenceAgent(BaseSpecialistAgent):
 
         phash_val = (best_analysis or {}).get("phash_similarity_pct")
         ocr_status = (best_analysis or {}).get("ocr_status", "unavailable")
+
+        if duplicate_hits:
+            dup_claims = sorted({d["claim_id"] for d in duplicate_hits})
+            findings.append({
+                "finding_id": "FND-VE-DUP",
+                "classification": "OBSERVED",
+                "description": (
+                    f"Submitted image hash matches prior evidence on claim(s): {', '.join(dup_claims)} "
+                    f"({duplicate_hits[0]['match_type']}, distance={duplicate_hits[0]['hamming_distance']})."
+                ),
+                "source_ref": ref_id,
+                "confidence": 0.94,
+            })
 
         if highest_mismatch_score >= 55.0:
             findings.append({

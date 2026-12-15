@@ -7,7 +7,7 @@ from pymongo.database import Database
 from app.api.deps import get_current_user
 from app.audit.logger import record_audit_event
 from app.core.config import get_settings
-from app.cv.evidence import analyze_image_evidence, ensure_catalog_reference_image
+from app.cv.evidence import analyze_image_evidence, ensure_catalog_reference_image, find_duplicate_evidence
 from app.database.mongodb import get_database, serialize_doc
 from app.schemas.domain import EvidenceNoteUpdate
 
@@ -87,6 +87,13 @@ async def upload_evidence(
         dest_path.unlink(missing_ok=True)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid or unreadable image file: {exc}")
 
+    duplicate_matches = find_duplicate_evidence(
+        db,
+        claim_id=claim_id,
+        sha256_hex=analysis["sha256"],
+        phash_hex=analysis["phash"],
+    )
+
     doc = {
         "evidence_id": ev_id,
         "claim_id": claim_id,
@@ -96,6 +103,7 @@ async def upload_evidence(
         "sha256": analysis["sha256"],
         "file_size_bytes": analysis["file_size_bytes"],
         "simulated_mismatch_tag": False,
+        "duplicate_matches": duplicate_matches,
         "analysis": analysis,
         "analyst_note": analyst_note,
         "uploaded_by": current_user["email"],

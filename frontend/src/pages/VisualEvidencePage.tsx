@@ -187,6 +187,19 @@ export function VisualEvidencePage() {
                     <dt className="text-text-secondary">SHA-256 Digest</dt>
                     <dd className="text-text-primary font-mono text-mono-sm break-all">{activeEvidence.sha256}</dd>
                   </div>
+                  <div className="col-span-2">
+                    <dt className="text-text-secondary">Cross-Claim Duplicate Check</dt>
+                    <dd className="text-text-primary">
+                      {activeEvidence.duplicate_matches && activeEvidence.duplicate_matches.length > 0 ? (
+                        <span className="text-risk-high-text font-medium">
+                          Duplicate/near-duplicate match found on{' '}
+                          {activeEvidence.duplicate_matches.map((m) => `${m.claim_id} (${m.match_type})`).join(', ')}
+                        </span>
+                      ) : (
+                        <span className="text-risk-low-text">No duplicate image found across other claims</span>
+                      )}
+                    </dd>
+                  </div>
                 </dl>
               )}
             </article>

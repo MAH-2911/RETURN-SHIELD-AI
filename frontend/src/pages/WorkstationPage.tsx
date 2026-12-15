@@ -70,6 +70,10 @@ export function WorkstationPage() {
   const [notes, setNotes] = useState('')
   const [decisionMessage, setDecisionMessage] = useState<string | null>(null)
   const [invStatusMsg, setInvStatusMsg] = useState<string | null>(null)
+  const [editingClaim, setEditingClaim] = useState(false)
+  const [editWeight, setEditWeight] = useState('')
+  const [editReason, setEditReason] = useState('')
+  const [editMsg, setEditMsg] = useState<string | null>(null)
 
   const { data: claimList } = useQuery({
     queryKey: ['claims-selector'],
@@ -109,6 +113,24 @@ export function WorkstationPage() {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
     onError: (err) => setDecisionMessage(err instanceof Error ? err.message : 'Failed to record decision'),
+  })
+
+  const updateClaimMutation = useMutation({
+    mutationFn: () =>
+      apiFetch(`/claims/${activeClaimId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          courier_inbound_weight_grams: editWeight.trim() ? Number(editWeight) : null,
+          return_reason_text: editReason.trim() || undefined,
+        }),
+      }),
+    onSuccess: () => {
+      setEditMsg('Claim details updated in MongoDB & Audit Trail.')
+      setEditingClaim(false)
+      queryClient.invalidateQueries({ queryKey: ['claim-detail', activeClaimId] })
+      queryClient.invalidateQueries({ queryKey: ['claims'] })
+    },
+    onError: (err) => setEditMsg(err instanceof Error ? err.message : 'Update failed'),
   })
 
   if (isLoading) return <LoadingPanel label={`Loading investigation workstation for ${activeClaimId}...`} />
@@ -237,7 +259,21 @@ export function WorkstationPage() {
           <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
             <header className="flex items-center justify-between border-b border-border pb-gutter-sm">
               <h2 className="font-title text-title-sm text-text-primary">Order &amp; Claim Details</h2>
-              <span className="font-mono text-mono-sm text-text-secondary">{claim.order_id}</span>
+              <div className="flex items-center gap-gutter-sm">
+                <span className="font-mono text-mono-sm text-text-secondary">{claim.order_id}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditWeight(claim.courier_inbound_weight_grams != null ? String(claim.courier_inbound_weight_grams) : '')
+                    setEditReason(claim.return_reason_text)
+                    setEditMsg(null)
+                    setEditingClaim((v) => !v)
+                  }}
+                  className="text-label-sm font-label text-primary hover:underline"
+                >
+                  {editingClaim ? 'Cancel' : 'Edit'}
+                </button>
+              </div>
             </header>
             <dl className="flex flex-col gap-gutter-sm text-body-sm">
               <div className="flex flex-col gap-gutter-xs">
@@ -249,6 +285,12 @@ export function WorkstationPage() {
               <div className="flex justify-between">
                 <dt className="text-text-secondary">Refund Requested</dt>
                 <dd className="text-text-primary tabular-nums">{formatINR(claim.refund_amount_inr)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-text-secondary">Inbound Weight</dt>
+                <dd className="text-text-primary tabular-nums">
+                  {claim.courier_inbound_weight_grams != null ? `${claim.courier_inbound_weight_grams} g` : 'Pending scan'}
+                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-text-secondary">Delivered</dt>
@@ -263,6 +305,39 @@ export function WorkstationPage() {
                 <dd className="text-text-primary">{claim.return_reason_text}</dd>
               </div>
             </dl>
+            {editingClaim && (
+              <div className="pt-gutter-sm border-t border-border flex flex-col gap-gutter-xs text-body-sm">
+                <label className="flex flex-col gap-1">
+                  <span className="text-label-sm font-label text-text-secondary">Inbound Weight (grams)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editWeight}
+                    onChange={(e) => setEditWeight(e.target.value)}
+                    placeholder="e.g. 380"
+                    className="rounded-sm border-border text-body-sm tabular-nums"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-label-sm font-label text-text-secondary">Claim Narrative</span>
+                  <textarea
+                    rows={2}
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    className="rounded-sm border-border text-body-sm"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={updateClaimMutation.isPending}
+                  onClick={() => updateClaimMutation.mutate()}
+                  className="px-gutter-md py-1 rounded-sm bg-primary text-on-primary text-label-sm font-label hover:bg-primary-hover"
+                >
+                  {updateClaimMutation.isPending ? 'Saving...' : 'Save Claim Updates'}
+                </button>
+              </div>
+            )}
+            {editMsg && <p className="text-body-sm text-risk-low-text">{editMsg}</p>}
           </article>
 
           <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
