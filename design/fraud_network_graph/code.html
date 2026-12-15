@@ -1,0 +1,380 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fraud Network Graph — Return Shield AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F7F8FA',
+        'on-background': '#202833',
+        'surface': '#FFFFFF',
+        'on-surface': '#202833',
+        'surface-secondary': '#F1F3F5',
+        'on-surface-secondary': '#202833',
+        'surface-hover': '#EAEEF2',
+        'sidebar': '#202833',
+        'on-sidebar': '#F7F8FA',
+        'sidebar-muted': '#2B3544',
+        'on-sidebar-muted': '#CBD2DC',
+        'sidebar-border': '#323D4D',
+        'primary': '#315F91',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#274D76',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#144979',
+        'text-primary': '#202833',
+        'text-secondary': '#676F7C',
+        'text-muted': '#5A6370',
+        'border': '#E1E5EA',
+        'border-strong': '#C8CFD8',
+        'risk-low': '#39795D',
+        'on-risk-low': '#FFFFFF',
+        'risk-low-bg': '#EDF6F1',
+        'risk-low-text': '#265440',
+        'risk-medium': '#B78132',
+        'on-risk-medium': '#1A1C1F',
+        'risk-medium-bg': '#FBF4E8',
+        'risk-medium-text': '#7D5802',
+        'risk-high': '#C65B4B',
+        'on-risk-high': '#0F1112',
+        'risk-high-bg': '#FDF0EE',
+        'risk-high-text': '#9E3B2D',
+        'risk-critical': '#A83E43',
+        'on-risk-critical': '#FFFFFF',
+        'risk-critical-bg': '#FBECEE',
+        'risk-critical-text': '#8B2D32',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-text-primary font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Persistent Sidebar -->
+  <aside class="w-60 shrink-0 min-h-[1024px] bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col">
+      <div class="h-14 px-gutter-lg border-b border-sidebar-border flex items-center justify-between">
+        <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-sm">
+          <div class="w-7 h-7 rounded-xs bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-sidebar">Return Shield AI</span>
+        </a>
+      </div>
+
+      <nav class="p-gutter-md flex flex-col gap-gutter-lg" aria-label="Main navigation">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Overview</span>
+          <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Dashboard</span>
+          </a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Investigations</span>
+          <a href="../return-claims/ReturnClaims.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Return Claims</span>
+          </a>
+          <a href="../investigation-workstation/InvestigationWorkstation.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="microscope" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Workstation</span>
+          </a>
+          <a href="../fraud-network/FraudNetworkGraph.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm bg-sidebar-muted text-on-sidebar">
+            <i data-lucide="share-2" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Fraud Network</span>
+          </a>
+          <a href="../evidence-inspector/VisualEvidenceInspector.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="scan-eye" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Evidence Inspector</span>
+          </a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Intelligence</span>
+          <a href="../behavioral-analytics/BehavioralAnalytics.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="activity" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Behavioral Analytics</span>
+          </a>
+          <a href="../risk-intelligence/RiskIntelligence.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="gauge" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Risk Intelligence</span>
+          </a>
+          <a href="../simulation-lab/FraudSimulationLab.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="flask-conical" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Simulation Lab</span>
+          </a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Management</span>
+          <a href="../analyst-review/AnalystReviewCenter.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Review Center</span>
+          </a>
+          <a href="../investigation-reports/InvestigationReports.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Reports</span>
+          </a>
+          <a href="../policy-management/PolicyManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Policy Management</span>
+          </a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Administration</span>
+          <a href="../audit-logs/AuditLogs.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="history" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Audit Logs</span>
+          </a>
+          <a href="../user-management/UserManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">User Management</span>
+          </a>
+          <a href="../system-settings/SystemSettings.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">System Settings</span>
+          </a>
+        </div>
+      </nav>
+    </div>
+
+    <div class="p-gutter-md border-t border-sidebar-border flex items-center gap-gutter-md">
+      <div class="w-8 h-8 rounded-full bg-sidebar-muted text-on-sidebar flex items-center justify-center shrink-0">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">AS</span>
+      </div>
+      <div class="flex flex-col">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-sidebar">Ananya Sharma</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-sidebar-muted">Senior Fraud Analyst</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Investigations</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-text-secondary"></i>
+        <span data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Fraud Network Graph</span>
+      </nav>
+      <div class="flex items-center gap-gutter-md">
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary tabular-nums">14 Dec 2026</span>
+        <a href="../login/Login.html" class="text-label-md font-label text-text-primary">A. Sharma</a>
+      </div>
+    </header>
+
+    <main class="flex-1 p-page-margin flex flex-col gap-gutter-lg max-w-[1440px]">
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary">Fraud Network Graph</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Entity link analysis across customers, devices, IP identifiers, orders, return claims, and shipping addresses.</p>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <input type="search" placeholder="Search node ID (e.g. DEV-44109)" class="w-60 rounded-sm border-border bg-surface text-body-sm py-gutter-xs px-gutter-md">
+          <select aria-label="Relationship filter" class="rounded-sm border-border bg-surface text-body-sm py-gutter-xs px-gutter-md">
+            <option>All Relationships</option>
+            <option>Shared Device</option>
+            <option>Shared IP Subnet</option>
+            <option>Shared Address</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
+        <!-- Interactive Graph Canvas -->
+        <section class="lg:col-span-8 bg-surface border border-border rounded flex flex-col overflow-hidden">
+          <header class="px-gutter-lg py-gutter-sm border-b border-border bg-surface-secondary flex items-center justify-between">
+            <div class="flex items-center gap-gutter-md text-body-sm">
+              <span class="font-medium text-text-primary">Cluster #14 · Centered on CUST-1048</span>
+              <span class="text-text-secondary">8 nodes · 9 edges</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" class="p-gutter-xs rounded-xs border border-border bg-surface text-text-primary hover:bg-surface-secondary" aria-label="Zoom in"><i data-lucide="zoom-in" class="w-4 h-4"></i></button>
+              <button type="button" class="p-gutter-xs rounded-xs border border-border bg-surface text-text-primary hover:bg-surface-secondary" aria-label="Zoom out"><i data-lucide="zoom-out" class="w-4 h-4"></i></button>
+              <button type="button" class="p-gutter-xs rounded-xs border border-border bg-surface text-text-primary hover:bg-surface-secondary" aria-label="Reset view"><i data-lucide="maximize-2" class="w-4 h-4"></i></button>
+            </div>
+          </header>
+
+          <!-- Clean Cytoscape-style SVG Graph -->
+          <div class="relative bg-background p-gutter-lg flex items-center justify-center min-h-[460px]">
+            <svg viewBox="0 0 720 420" class="w-full h-auto max-w-[720px]" role="img" aria-label="Entity relationship graph for Cluster 14">
+              <!-- Edges -->
+              <line x1="360" y1="210" x2="210" y2="120" stroke="#C8CFD8" stroke-width="2"></line>
+              <line x1="360" y1="210" x2="510" y2="120" stroke="#C65B4B" stroke-width="2.5"></line>
+              <line x1="510" y1="120" x2="610" y2="210" stroke="#C65B4B" stroke-width="2.5"></line>
+              <line x1="360" y1="210" x2="220" y2="300" stroke="#C8CFD8" stroke-width="2"></line>
+              <line x1="210" y1="120" x2="110" y2="210" stroke="#C8CFD8" stroke-width="1.5" stroke-dasharray="4 3"></line>
+              <line x1="360" y1="210" x2="490" y2="310" stroke="#315F91" stroke-width="2"></line>
+              <line x1="490" y1="310" x2="610" y2="210" stroke="#B78132" stroke-width="1.5" stroke-dasharray="4 3"></line>
+
+              <!-- Edge Labels -->
+              <text x="435" y="155" fill="#9E3B2D" font-size="11" font-family="Inter, sans-serif">SHARED_DEVICE</text>
+              <text x="565" y="158" fill="#9E3B2D" font-size="11" font-family="Inter, sans-serif">AUTH_LOG</text>
+              <text x="275" y="155" fill="#676F7C" font-size="11" font-family="Inter, sans-serif">FILED_CLAIM</text>
+              <text x="425" y="275" fill="#315F91" font-size="11" font-family="Inter, sans-serif">PLACED_ORDER</text>
+
+              <!-- Nodes -->
+              <!-- Central Customer -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;CUST-1048&#39;, &#39;Customer Account&#39;, &#39;High Risk (67)&#39;, &#39;Account created 18 Aug 2025. Linked to DEV-44109 and 5 return claims.&#39;)">
+                <circle cx="360" cy="210" r="28" fill="#315F91" stroke="#FFFFFF" stroke-width="3"></circle>
+                <text x="360" y="252" text-anchor="middle" fill="#202833" font-size="12" font-weight="600" font-family="Spline Sans Mono, monospace">CUST-1048</text>
+              </g>
+
+              <!-- Shared Device -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;DEV-44109&#39;, &#39;Device Fingerprint&#39;, &#39;Strong Link (0.94)&#39;, &#39;Android 14 · Pune IP 103.42.x.x. Used by CUST-1048 and CUST-1402.&#39;)">
+                <circle cx="510" cy="120" r="22" fill="#C65B4B" stroke="#FFFFFF" stroke-width="2.5"></circle>
+                <text x="510" y="90" text-anchor="middle" fill="#202833" font-size="11" font-weight="600" font-family="Spline Sans Mono, monospace">DEV-44109</text>
+              </g>
+
+              <!-- Linked Customer -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;CUST-1402&#39;, &#39;Linked Customer&#39;, &#39;Prior Abuse Flag&#39;, &#39;Confirmed return swap in Oct 2026 (CLM-1640). Shares DEV-44109.&#39;)">
+                <circle cx="610" cy="210" r="24" fill="#A83E43" stroke="#FFFFFF" stroke-width="2.5"></circle>
+                <text x="610" y="248" text-anchor="middle" fill="#202833" font-size="11" font-weight="600" font-family="Spline Sans Mono, monospace">CUST-1402</text>
+              </g>
+
+              <!-- Claim -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;CLM-2085&#39;, &#39;Return Claim&#39;, &#39;Pending Review&#39;, &#39;Wireless Headphones · ₹4,999 · Filed 14 Dec 2026.&#39;)">
+                <rect x="190" y="100" width="40" height="40" rx="6" fill="#B78132" stroke="#FFFFFF" stroke-width="2.5"></rect>
+                <text x="210" y="90" text-anchor="middle" fill="#202833" font-size="11" font-weight="600" font-family="Spline Sans Mono, monospace">CLM-2085</text>
+              </g>
+
+              <!-- Order -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;ORD-9041&#39;, &#39;Order Record&#39;, &#39;Delivered 11 Dec&#39;, &#39;Paid via UPI · ₹4,999 · Delivered to Pune 411038.&#39;)">
+                <rect x="470" y="290" width="40" height="40" rx="6" fill="#39795D" stroke="#FFFFFF" stroke-width="2.5"></rect>
+                <text x="490" y="346" text-anchor="middle" fill="#202833" font-size="11" font-weight="600" font-family="Spline Sans Mono, monospace">ORD-9041</text>
+              </g>
+
+              <!-- IP -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;IP-103.42.88.19&#39;, &#39;IP Identifier&#39;, &#39;Residential ISP&#39;, &#39;Observed across 4 sessions for CUST-1048.&#39;)">
+                <circle cx="220" cy="300" r="20" fill="#676F7C" stroke="#FFFFFF" stroke-width="2"></circle>
+                <text x="220" y="336" text-anchor="middle" fill="#202833" font-size="11" font-family="Spline Sans Mono, monospace">IP-103.42.88.19</text>
+              </g>
+
+              <!-- Address -->
+              <g class="cursor-pointer" onclick="selectNode(&#39;ADDR-PNQ-411038&#39;, &#39;Shipping Address&#39;, &#39;Verified&#39;, &#39;Kothrud, Pune 411038. No other accounts at street line.&#39;)">
+                <circle cx="110" cy="210" r="20" fill="#676F7C" stroke="#FFFFFF" stroke-width="2"></circle>
+                <text x="110" y="246" text-anchor="middle" fill="#202833" font-size="11" font-family="Spline Sans Mono, monospace">ADDR-411038</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Legend -->
+          <footer class="px-gutter-lg py-gutter-sm border-t border-border bg-surface flex flex-wrap items-center gap-gutter-lg text-body-sm text-text-secondary">
+            <span class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-primary"></span>Customer</span>
+            <span class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-risk-high"></span>Device</span>
+            <span class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-risk-critical"></span>Flagged Account</span>
+            <span class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-xs bg-risk-medium"></span>Claim</span>
+            <span class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-xs bg-risk-low"></span>Order</span>
+            <span class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-text-secondary"></span>IP / Address</span>
+          </footer>
+        </section>
+
+        <!-- Node Details Side Panel -->
+        <aside class="lg:col-span-4 bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-lg">
+          <header class="border-b border-border pb-gutter-sm flex items-center justify-between">
+            <div>
+              <h2 id="node-title" data-design-text-token="title-md" class="font-title text-title-md text-text-primary font-mono">DEV-44109</h2>
+              <p id="node-type" data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Device Fingerprint</p>
+            </div>
+            <span id="node-badge" class="px-gutter-sm py-gutter-xs rounded-xs bg-risk-high-bg text-risk-high-text text-label-sm font-label">Strong Link (0.94)</span>
+          </header>
+
+          <p id="node-desc" data-design-text-token="body-md" class="font-body text-body-md text-text-primary">
+            Android 14 device fingerprint observed across CUST-1048 and CUST-1402 within a 14-day window.
+          </p>
+
+          <div class="flex flex-col gap-gutter-sm border-t border-border pt-gutter-md">
+            <h3 data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Connected Evidence References</h3>
+            <div class="p-gutter-sm rounded-sm bg-surface-secondary border border-border text-body-sm flex justify-between">
+              <span class="font-mono text-text-primary">REF-GR-09</span>
+              <span class="text-text-secondary">Auth Session Token</span>
+            </div>
+            <div class="p-gutter-sm rounded-sm bg-surface-secondary border border-border text-body-sm flex justify-between">
+              <span class="font-mono text-text-primary">CLM-1640</span>
+              <span class="text-risk-critical-text">Prior Fraud (Oct 2026)</span>
+            </div>
+          </div>
+
+          <a href="../investigation-workstation/InvestigationWorkstation.html" class="mt-auto w-full text-center px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary text-label-lg font-label hover:bg-primary-hover">
+            Return to Investigation Workstation
+          </a>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => lucide.createIcons());
+    function selectNode(id, type, badge, desc) {
+      document.getElementById('node-title').textContent = id;
+      document.getElementById('node-type').textContent = type;
+      document.getElementById('node-badge').textContent = badge;
+      document.getElementById('node-desc').textContent = desc;
+    }
+  </script>
+
+
+</body></html>

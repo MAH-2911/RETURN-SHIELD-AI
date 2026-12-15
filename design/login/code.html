@@ -1,0 +1,214 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — Return Shield AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F7F8FA',
+        'on-background': '#202833',
+        'surface': '#FFFFFF',
+        'on-surface': '#202833',
+        'surface-secondary': '#F1F3F5',
+        'on-surface-secondary': '#202833',
+        'surface-hover': '#EAEEF2',
+        'sidebar': '#202833',
+        'on-sidebar': '#F7F8FA',
+        'sidebar-muted': '#2B3544',
+        'on-sidebar-muted': '#CBD2DC',
+        'sidebar-border': '#323D4D',
+        'primary': '#315F91',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#274D76',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#144979',
+        'text-primary': '#202833',
+        'text-secondary': '#676F7C',
+        'text-muted': '#5A6370',
+        'border': '#E1E5EA',
+        'border-strong': '#C8CFD8',
+        'risk-low': '#39795D',
+        'on-risk-low': '#FFFFFF',
+        'risk-low-bg': '#EDF6F1',
+        'risk-low-text': '#265440',
+        'risk-medium': '#B78132',
+        'on-risk-medium': '#1A1C1F',
+        'risk-medium-bg': '#FBF4E8',
+        'risk-medium-text': '#7D5802',
+        'risk-high': '#C65B4B',
+        'on-risk-high': '#0F1112',
+        'risk-high-bg': '#FDF0EE',
+        'risk-high-text': '#9E3B2D',
+        'risk-critical': '#A83E43',
+        'on-risk-critical': '#FFFFFF',
+        'risk-critical-bg': '#FBECEE',
+        'risk-critical-text': '#8B2D32',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-text-primary font-body min-h-[1024px] flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <header class="w-full px-gutter-xl py-gutter-lg border-b border-border bg-surface flex items-center justify-between">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-8 h-8 rounded-sm bg-sidebar text-on-sidebar flex items-center justify-center">
+        <i data-lucide="shield-check" class="w-4 h-4"></i>
+      </div>
+      <div class="flex items-baseline gap-gutter-sm">
+        <span data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Return Shield AI</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-secondary uppercase">Risk Intelligence</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-gutter-md">
+      <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Environment: Production (IN-MUM-01)</span>
+    </div>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center px-gutter-lg py-section">
+    <div class="w-full max-w-md bg-surface border border-border rounded p-section flex flex-col gap-gutter-xl">
+      <div class="flex flex-col gap-gutter-xs border-b border-border pb-gutter-lg">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-text-primary">Sign in to Investigation Portal</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Enter your corporate credentials to access return fraud operations.</p>
+      </div>
+
+      <form id="login-form" class="flex flex-col gap-gutter-lg" onsubmit="event.preventDefault(); window.location.href=&#39;../dashboard/RiskIntelligenceDashboard.html&#39;;">
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Work Email</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="absolute left-gutter-md text-text-secondary pointer-events-none">
+              <i data-lucide="mail" class="w-4 h-4"></i>
+            </span>
+            <input type="email" required value="ananya.sharma@returnshield.in" placeholder="analyst@company.in" inputmode="email" class="w-full pl-9 pr-gutter-md py-gutter-sm rounded-sm border-border bg-surface text-body-md text-text-primary placeholder:text-text-secondary focus:border-primary focus:ring-1 focus:ring-primary">
+          </div>
+        </label>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <label for="password-input" data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Password</label>
+            <button type="button" onclick="document.getElementById(&#39;recovery-banner&#39;).hidden = false;" class="text-label-md font-label text-primary hover:underline">
+              <span data-design-text-token="label-md">Forgot password?</span>
+            </button>
+          </div>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="absolute left-gutter-md text-text-secondary pointer-events-none">
+              <i data-lucide="lock" class="w-4 h-4"></i>
+            </span>
+            <input id="password-input" type="password" required value="••••••••••••" placeholder="Enter password" autocomplete="current-password" class="w-full pl-9 pr-10 py-gutter-sm rounded-sm border-border bg-surface text-body-md text-text-primary placeholder:text-text-secondary focus:border-primary focus:ring-1 focus:ring-primary">
+            <button type="button" id="toggle-password" aria-label="Show password" class="absolute right-gutter-sm p-gutter-xs text-text-secondary hover:text-text-primary">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="recovery-banner" hidden class="p-gutter-md rounded-sm bg-surface-secondary border border-border flex items-start gap-gutter-sm">
+          <i data-lucide="info" class="w-4 h-4 text-primary shrink-0 mt-0.5"></i>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-primary">Password resets are managed via your organization&#39;s identity provider. Contact your Security Administrator if locked out.</p>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <label class="inline-flex items-center gap-gutter-sm cursor-pointer">
+            <input type="checkbox" checked class="rounded-xs border-border text-primary focus:ring-primary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-text-primary">Remember this workstation for 8 hours</span>
+          </label>
+        </div>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-sm bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign In to Workspace</span>
+          <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </form>
+
+      <div class="pt-gutter-lg border-t border-border flex items-center justify-between text-text-secondary">
+        <div class="flex items-center gap-gutter-xs">
+          <i data-lucide="lock" class="w-3.5 h-3.5 text-risk-low"></i>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">TLS 1.3 · Audit-logged session</span>
+        </div>
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">v2.14.0</span>
+      </div>
+    </div>
+  </main>
+
+  <footer class="w-full px-gutter-xl py-gutter-lg border-t border-border bg-surface flex flex-wrap items-center justify-between gap-gutter-md">
+    <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">© 2026 Return Shield AI Technologies Pvt. Ltd. All rights reserved.</p>
+    <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Authorised Fraud Operations Personnel Only</p>
+  </footer>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      const toggleBtn = document.getElementById('toggle-password');
+      const pwdInput = document.getElementById('password-input');
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = pwdInput.type === 'password';
+        pwdInput.type = isPwd ? 'text' : 'password';
+        toggleBtn.setAttribute('aria-label', isPwd ? 'Hide password' : 'Show password');
+      });
+    });
+  </script>
+
+
+</body></html>

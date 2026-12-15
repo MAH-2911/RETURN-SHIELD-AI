@@ -1,0 +1,562 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Return Claims — Return Shield AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F7F8FA',
+        'on-background': '#202833',
+        'surface': '#FFFFFF',
+        'on-surface': '#202833',
+        'surface-secondary': '#F1F3F5',
+        'on-surface-secondary': '#202833',
+        'surface-hover': '#EAEEF2',
+        'sidebar': '#202833',
+        'on-sidebar': '#F7F8FA',
+        'sidebar-muted': '#2B3544',
+        'on-sidebar-muted': '#CBD2DC',
+        'sidebar-border': '#323D4D',
+        'primary': '#315F91',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#274D76',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#144979',
+        'text-primary': '#202833',
+        'text-secondary': '#676F7C',
+        'text-muted': '#5A6370',
+        'border': '#E1E5EA',
+        'border-strong': '#C8CFD8',
+        'risk-low': '#39795D',
+        'on-risk-low': '#FFFFFF',
+        'risk-low-bg': '#EDF6F1',
+        'risk-low-text': '#265440',
+        'risk-medium': '#B78132',
+        'on-risk-medium': '#1A1C1F',
+        'risk-medium-bg': '#FBF4E8',
+        'risk-medium-text': '#7D5802',
+        'risk-high': '#C65B4B',
+        'on-risk-high': '#0F1112',
+        'risk-high-bg': '#FDF0EE',
+        'risk-high-text': '#9E3B2D',
+        'risk-critical': '#A83E43',
+        'on-risk-critical': '#FFFFFF',
+        'risk-critical-bg': '#FBECEE',
+        'risk-critical-text': '#8B2D32',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-text-primary font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Persistent Sidebar -->
+  <aside id="app-sidebar" class="w-60 shrink-0 min-h-[1024px] bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col">
+      <div class="h-14 px-gutter-lg border-b border-sidebar-border flex items-center justify-between">
+        <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-sm">
+          <div class="w-7 h-7 rounded-xs bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-sidebar sidebar-label">Return Shield AI</span>
+        </a>
+        <button type="button" id="sidebar-toggle" aria-label="Collapse sidebar" class="p-gutter-xs rounded-xs text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+          <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <nav class="p-gutter-md flex flex-col gap-gutter-lg" aria-label="Main navigation">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase sidebar-label">Overview</span>
+          <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Dashboard</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase sidebar-label">Investigations</span>
+          <a href="../return-claims/ReturnClaims.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm bg-sidebar-muted text-on-sidebar">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Return Claims</span>
+          </a>
+          <a href="../investigation-workstation/InvestigationWorkstation.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="microscope" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Workstation</span>
+          </a>
+          <a href="../fraud-network/FraudNetworkGraph.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="share-2" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Fraud Network</span>
+          </a>
+          <a href="../evidence-inspector/VisualEvidenceInspector.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="scan-eye" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Evidence Inspector</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase sidebar-label">Intelligence</span>
+          <a href="../behavioral-analytics/BehavioralAnalytics.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="activity" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Behavioral Analytics</span>
+          </a>
+          <a href="../risk-intelligence/RiskIntelligence.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="gauge" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Risk Intelligence</span>
+          </a>
+          <a href="../simulation-lab/FraudSimulationLab.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="flask-conical" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Simulation Lab</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase sidebar-label">Management</span>
+          <a href="../analyst-review/AnalystReviewCenter.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Review Center</span>
+          </a>
+          <a href="../investigation-reports/InvestigationReports.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Reports</span>
+          </a>
+          <a href="../policy-management/PolicyManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Policy Management</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase sidebar-label">Administration</span>
+          <a href="../audit-logs/AuditLogs.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="history" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">Audit Logs</span>
+          </a>
+          <a href="../user-management/UserManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">User Management</span>
+          </a>
+          <a href="../system-settings/SystemSettings.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg sidebar-label">System Settings</span>
+          </a>
+        </div>
+      </nav>
+    </div>
+
+    <div class="p-gutter-md border-t border-sidebar-border flex items-center gap-gutter-md">
+      <div class="w-8 h-8 rounded-full bg-sidebar-muted text-on-sidebar flex items-center justify-center shrink-0">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">AS</span>
+      </div>
+      <div class="flex flex-col sidebar-label">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-sidebar">Ananya Sharma</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-sidebar-muted">Senior Fraud Analyst</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Investigations</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-text-secondary"></i>
+        <span data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Return Claims</span>
+      </nav>
+      <div class="flex items-center gap-gutter-md">
+        <div class="relative w-64 hidden md:block">
+          <i data-lucide="search" class="w-4 h-4 text-text-secondary absolute left-gutter-md top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input type="search" placeholder="Search claims, customers, orders..." class="w-full pl-9 pr-gutter-md py-gutter-xs rounded-sm border-border bg-background text-body-sm text-text-primary placeholder:text-text-secondary focus:border-primary focus:ring-1 focus:ring-primary">
+        </div>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary tabular-nums hidden lg:inline">14 Dec 2026</span>
+        <button type="button" aria-label="Notifications" class="relative p-gutter-xs rounded-sm text-text-secondary hover:bg-surface-secondary hover:text-text-primary">
+          <i data-lucide="bell" class="w-4 h-4"></i>
+          <span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-risk-critical"></span>
+        </button>
+        <button type="button" aria-label="Help" class="p-gutter-xs rounded-sm text-text-secondary hover:bg-surface-secondary hover:text-text-primary">
+          <i data-lucide="help-circle" class="w-4 h-4"></i>
+        </button>
+        <a href="../login/Login.html" class="inline-flex items-center gap-gutter-xs pl-gutter-sm border-l border-border text-label-md font-label text-text-primary">
+          <span data-design-text-token="label-md">A. Sharma</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-text-secondary"></i>
+        </a>
+      </div>
+    </header>
+
+    <main class="flex-1 p-page-margin flex flex-col gap-gutter-lg max-w-[1440px]">
+      <!-- Header + Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary">Return Claims</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Search, filter, and assign incoming product return claims for investigation.</p>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface border border-border text-text-primary hover:bg-surface-secondary">
+            <i data-lucide="download" class="w-4 h-4 text-text-secondary"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Export CSV</span>
+          </button>
+          <button type="button" onclick="document.getElementById(&#39;create-claim-modal&#39;).hidden = false;" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary hover:bg-primary-hover">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Create Claim</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <section class="bg-surface border border-border rounded p-gutter-md flex flex-wrap items-center gap-gutter-md">
+        <div class="relative flex-1 min-w-[220px]">
+          <i data-lucide="search" class="w-4 h-4 text-text-secondary absolute left-gutter-md top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="claims-search" type="search" placeholder="Filter by Claim ID, Customer ID, Order ID, or Product..." class="w-full pl-9 pr-gutter-md py-gutter-xs rounded-sm border-border bg-surface text-body-md text-text-primary focus:border-primary focus:ring-1 focus:ring-primary">
+        </div>
+        <select id="filter-risk" aria-label="Risk category filter" class="rounded-sm border-border bg-surface text-body-md text-text-primary py-gutter-xs px-gutter-md focus:border-primary focus:ring-1 focus:ring-primary">
+          <option value="all">All Risk Categories</option>
+          <option value="Critical">Critical (80–100)</option>
+          <option value="High">High (60–79)</option>
+          <option value="Medium">Medium (30–59)</option>
+          <option value="Low">Low (0–29)</option>
+        </select>
+        <select id="filter-status" aria-label="Investigation status filter" class="rounded-sm border-border bg-surface text-body-md text-text-primary py-gutter-xs px-gutter-md focus:border-primary focus:ring-1 focus:ring-primary">
+          <option value="all">All Statuses</option>
+          <option value="Pending Analyst Review">Pending Analyst Review</option>
+          <option value="Escalated to Supervisor">Escalated to Supervisor</option>
+          <option value="Awaiting Evidence">Awaiting Evidence</option>
+          <option value="Approved Legitimate">Approved Legitimate</option>
+        </select>
+        <input type="date" value="2026-12-14" aria-label="Claim date filter" class="rounded-sm border-border bg-surface text-body-md text-text-primary py-gutter-xs px-gutter-md focus:border-primary focus:ring-1 focus:ring-primary">
+      </section>
+
+      <!-- Claims Data Table -->
+      <section data-component-id="table-interactive" data-component-type="table" data-component-variant="interactive" class="bg-surface border border-border rounded overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-surface-secondary border-b border-border">
+              <tr>
+                <th scope="col" aria-sort="none" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Claim ID</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Customer ID</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Order ID</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Product</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Claim Reason</th>
+                <th scope="col" aria-sort="descending" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-primary uppercase">Claim Date</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase text-right">Refund</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase text-right">Score</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Risk</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Status</th>
+                <th scope="col" class="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Analyst</th>
+              </tr>
+            </thead>
+            <tbody id="claims-tbody" class="divide-y divide-border">
+              <tr data-risk="High" data-status="Pending Analyst Review" class="hover:bg-surface-secondary transition-colors duration-state-change">
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">CLM-2085</a></td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">CUST-1048</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">ORD-9041</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">Wireless Headphones</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Product damaged during delivery</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">14 Dec 2026</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹4,999</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-text-primary tabular-nums text-right">67</td>
+                <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-high-bg text-risk-high-text text-label-sm font-label">High</span></td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Pending Analyst Review</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">A. Sharma</td>
+              </tr>
+              <tr data-risk="Critical" data-status="Escalated to Supervisor" class="hover:bg-surface-secondary transition-colors duration-state-change">
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">CLM-2091</a></td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">CUST-2219</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">ORD-9118</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">4K Mirrorless Camera Body</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Empty box received</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">14 Dec 2026</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹64,500</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-risk-critical-text tabular-nums text-right">88</td>
+                <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-critical-bg text-risk-critical-text text-label-sm font-label">Critical</span></td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Escalated to Supervisor</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">V. Nair</td>
+              </tr>
+              <tr data-risk="High" data-status="Awaiting Evidence" class="hover:bg-surface-secondary transition-colors duration-state-change">
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">CLM-2079</a></td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">CUST-1892</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">ORD-8977</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">Mechanical Gaming Keyboard</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Wrong model inside sealed pack</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">13 Dec 2026</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹8,299</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-text-primary tabular-nums text-right">72</td>
+                <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-high-bg text-risk-high-text text-label-sm font-label">High</span></td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Awaiting Evidence</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">R. Kulkarni</td>
+              </tr>
+              <tr data-risk="Medium" data-status="Pending Analyst Review" class="hover:bg-surface-secondary transition-colors duration-state-change">
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">CLM-2074</a></td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">CUST-0943</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">ORD-8890</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">AMOLED Fitness Smartwatch</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Battery drain defect</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">13 Dec 2026</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹14,990</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-text-primary tabular-nums text-right">51</td>
+                <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-medium-bg text-risk-medium-text text-label-sm font-label">Medium</span></td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Pending Analyst Review</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">M. Verma</td>
+              </tr>
+              <tr data-risk="Low" data-status="Approved Legitimate" class="hover:bg-surface-secondary transition-colors duration-state-change">
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">CLM-2068</a></td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">CUST-0412</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">ORD-8714</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">Running Shoes (Size UK 9)</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Size mismatch</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">12 Dec 2026</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹3,499</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-text-primary tabular-nums text-right">14</td>
+                <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Low</span></td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Approved Legitimate</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">A. Sharma</td>
+              </tr>
+              <tr data-risk="Medium" data-status="Pending Analyst Review" class="hover:bg-surface-secondary transition-colors duration-state-change">
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">CLM-2065</a></td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">CUST-1530</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">ORD-8692</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">USB-C Docking Station</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Incompatible with laptop</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">12 Dec 2026</td>
+                <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹6,750</td>
+                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-text-primary tabular-nums text-right">43</td>
+                <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-medium-bg text-risk-medium-text text-label-sm font-label">Medium</span></td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Pending Analyst Review</td>
+                <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">R. Kulkarni</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <footer class="px-gutter-lg py-gutter-md border-t border-border bg-surface flex items-center justify-between">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary tabular-nums">Showing 1–6 of 142 claims</span>
+          <div class="flex items-center gap-gutter-xs">
+            <button type="button" disabled class="px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-text-secondary text-label-md font-label disabled:opacity-50">Previous</button>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded-sm border border-primary bg-primary text-on-primary text-label-md font-label tabular-nums">1</button>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-text-primary text-label-md font-label tabular-nums hover:bg-surface-secondary">2</button>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-text-primary text-label-md font-label tabular-nums hover:bg-surface-secondary">3</button>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary">Next</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Create Return Claim Modal -->
+  <div id="create-claim-modal" hidden class="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg">
+    <form id="create-claim-form" onsubmit="submitNewClaim(event)" class="w-full max-w-2xl bg-surface border border-border rounded p-gutter-xl flex flex-col gap-gutter-lg">
+      <header class="flex items-center justify-between border-b border-border pb-gutter-md">
+        <div>
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-text-primary">Create Return Claim (Claim Ingestion)</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Register a synthetic or manual return claim for automated agent scoring.</p>
+        </div>
+        <button type="button" onclick="document.getElementById(&#39;create-claim-modal&#39;).hidden = true;" aria-label="Close modal" class="p-gutter-xs text-text-secondary hover:text-text-primary">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </header>
+
+      <div id="claim-validation-error" hidden role="alert" class="p-gutter-sm rounded-sm bg-risk-critical-bg border border-border text-risk-critical-text text-body-sm"></div>
+      <div id="claim-submit-confirm" hidden role="status" class="p-gutter-md rounded-sm bg-risk-low-bg border border-border text-risk-low-text text-body-sm flex items-center justify-between">
+        <span>Claim <strong id="created-claim-id" class="font-mono">CLM-2094</strong> ingested · Status: <strong>Queued for Agent Scoring</strong></span>
+        <button type="button" onclick="document.getElementById(&#39;create-claim-modal&#39;).hidden = true;" class="text-label-md font-label underline">Done</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Customer ID *</span>
+          <input id="ing-cust" type="text" required placeholder="CUST-2410" class="rounded-sm border-border text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Order ID *</span>
+          <input id="ing-order" type="text" required placeholder="ORD-9150" class="rounded-sm border-border text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Product Name *</span>
+          <input id="ing-product" type="text" required placeholder="Noise-Cancelling Earbuds" class="rounded-sm border-border text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Product Category *</span>
+          <select id="ing-category" class="rounded-sm border-border text-body-md">
+            <option>Consumer Electronics</option>
+            <option>Smartwatches &amp; Audio</option>
+            <option>Footwear &amp; Apparel</option>
+            <option>Home Appliances</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Purchase Date *</span>
+          <input id="ing-purchase" type="date" required value="2026-12-08" class="rounded-sm border-border text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Delivery Date *</span>
+          <input id="ing-delivery" type="date" required value="2026-12-11" class="rounded-sm border-border text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Return Reason *</span>
+          <select id="ing-reason" class="rounded-sm border-border text-body-md">
+            <option>Product damaged during delivery</option>
+            <option>Empty box received</option>
+            <option>Wrong item inside sealed pack</option>
+            <option>Defective / not working</option>
+            <option>Size / compatibility mismatch</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Refund Amount (₹) *</span>
+          <input id="ing-amount" type="number" min="1" required placeholder="4999" class="rounded-sm border-border text-body-md tabular-nums">
+        </label>
+        <label class="sm:col-span-2 flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Claim Description *</span>
+          <textarea id="ing-desc" rows="2" required placeholder="Describe customer statement, courier notes, and initial claim context..." class="rounded-sm border-border text-body-md"></textarea>
+        </label>
+        <label class="sm:col-span-2 flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Customer-Submitted Images &amp; Evidence</span>
+          <input id="ing-files" type="file" multiple accept="image/*,.pdf" class="rounded-sm border border-border bg-background p-gutter-xs text-body-sm text-text-secondary">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Accepts JPG, PNG, or PDF (e.g. unboxing photo, courier slip).</span>
+        </label>
+      </div>
+
+      <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-md border-t border-border">
+        <button type="button" onclick="document.getElementById(&#39;create-claim-modal&#39;).hidden = true;" class="px-gutter-lg py-gutter-sm rounded-sm border border-border bg-surface text-text-primary text-label-lg font-label">Cancel</button>
+        <button type="submit" class="px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary text-label-lg font-label hover:bg-primary-hover">Submit &amp; Queue Claim</button>
+      </footer>
+    </form>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      const search = document.getElementById('claims-search');
+      const riskFilter = document.getElementById('filter-risk');
+      const statusFilter = document.getElementById('filter-status');
+      const rows = Array.from(document.querySelectorAll('#claims-tbody tr'));
+      function applyFilters() {
+        const q = search.value.toLowerCase();
+        const r = riskFilter.value;
+        const s = statusFilter.value;
+        rows.forEach(row => {
+          const textMatch = row.textContent.toLowerCase().includes(q);
+          const riskMatch = r === 'all' || row.dataset.risk === r;
+          const statusMatch = s === 'all' || row.dataset.status === s;
+          row.hidden = !(textMatch && riskMatch && statusMatch);
+        });
+      }
+      search.addEventListener('input', applyFilters);
+      riskFilter.addEventListener('change', applyFilters);
+      statusFilter.addEventListener('change', applyFilters);
+    });
+
+    function submitNewClaim(e) {
+      e.preventDefault();
+      const errBox = document.getElementById('claim-validation-error');
+      const okBox = document.getElementById('claim-submit-confirm');
+      errBox.hidden = true;
+      okBox.hidden = true;
+
+      const cust = document.getElementById('ing-cust').value.trim();
+      const order = document.getElementById('ing-order').value.trim();
+      const product = document.getElementById('ing-product').value.trim();
+      const purchase = document.getElementById('ing-purchase').value;
+      const delivery = document.getElementById('ing-delivery').value;
+      const reason = document.getElementById('ing-reason').value;
+      const amount = Number(document.getElementById('ing-amount').value);
+
+      if (delivery < purchase) {
+        errBox.textContent = 'Validation error: Delivery Date cannot be earlier than Purchase Date.';
+        errBox.hidden = false;
+        return;
+      }
+      if (!amount || amount <= 0) {
+        errBox.textContent = 'Validation error: Refund Amount must be greater than ₹0.';
+        errBox.hidden = false;
+        return;
+      }
+
+      const newId = 'CLM-' + Math.floor(2092 + Math.random() * 90);
+      document.getElementById('created-claim-id').textContent = newId;
+      okBox.hidden = false;
+
+      const tbody = document.getElementById('claims-tbody');
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-surface-secondary transition-colors duration-state-change';
+      tr.innerHTML = `<td class="px-gutter-md py-gutter-md font-mono text-mono-md text-primary"><a href="../investigation-workstation/InvestigationWorkstation.html" class="hover:underline">${newId}</a></td>
+        <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">${cust}</td>
+        <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">${order}</td>
+        <td class="px-gutter-md py-gutter-md text-body-md text-text-primary">${product}</td>
+        <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">${reason}</td>
+        <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">14 Dec 2026</td>
+        <td class="px-gutter-md py-gutter-md text-body-md text-text-primary tabular-nums text-right">₹${amount.toLocaleString('en-IN')}</td>
+        <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-text-secondary tabular-nums text-right">—</td>
+        <td class="px-gutter-md py-gutter-md"><span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-xs bg-surface-secondary text-text-secondary text-label-sm font-label">Queued</span></td>
+        <td class="px-gutter-md py-gutter-md text-body-sm text-text-primary">Queued for Agent Scoring</td>
+        <td class="px-gutter-md py-gutter-md text-body-sm text-text-secondary">Unassigned</td>`;
+      tbody.prepend(tr);
+    }
+  </script>
+
+
+</body></html>

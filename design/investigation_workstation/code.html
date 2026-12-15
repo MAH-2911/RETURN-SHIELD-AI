@@ -1,0 +1,647 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Investigation Workstation — Return Shield AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F7F8FA',
+        'on-background': '#202833',
+        'surface': '#FFFFFF',
+        'on-surface': '#202833',
+        'surface-secondary': '#F1F3F5',
+        'on-surface-secondary': '#202833',
+        'surface-hover': '#EAEEF2',
+        'sidebar': '#202833',
+        'on-sidebar': '#F7F8FA',
+        'sidebar-muted': '#2B3544',
+        'on-sidebar-muted': '#CBD2DC',
+        'sidebar-border': '#323D4D',
+        'primary': '#315F91',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#274D76',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#144979',
+        'text-primary': '#202833',
+        'text-secondary': '#676F7C',
+        'text-muted': '#5A6370',
+        'border': '#E1E5EA',
+        'border-strong': '#C8CFD8',
+        'risk-low': '#39795D',
+        'on-risk-low': '#FFFFFF',
+        'risk-low-bg': '#EDF6F1',
+        'risk-low-text': '#265440',
+        'risk-medium': '#B78132',
+        'on-risk-medium': '#1A1C1F',
+        'risk-medium-bg': '#FBF4E8',
+        'risk-medium-text': '#7D5802',
+        'risk-high': '#C65B4B',
+        'on-risk-high': '#0F1112',
+        'risk-high-bg': '#FDF0EE',
+        'risk-high-text': '#9E3B2D',
+        'risk-critical': '#A83E43',
+        'on-risk-critical': '#FFFFFF',
+        'risk-critical-bg': '#FBECEE',
+        'risk-critical-text': '#8B2D32',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-text-primary font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Persistent Sidebar -->
+  <aside id="app-sidebar" class="w-60 shrink-0 min-h-[1024px] bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col">
+      <div class="h-14 px-gutter-lg border-b border-sidebar-border flex items-center justify-between">
+        <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-sm">
+          <div class="w-7 h-7 rounded-xs bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-sidebar">Return Shield AI</span>
+        </a>
+      </div>
+
+      <nav class="p-gutter-md flex flex-col gap-gutter-lg" aria-label="Main navigation">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Overview</span>
+          <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Dashboard</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Investigations</span>
+          <a href="../return-claims/ReturnClaims.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Return Claims</span>
+          </a>
+          <a href="../investigation-workstation/InvestigationWorkstation.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm bg-sidebar-muted text-on-sidebar">
+            <i data-lucide="microscope" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Workstation</span>
+          </a>
+          <a href="../fraud-network/FraudNetworkGraph.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="share-2" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Fraud Network</span>
+          </a>
+          <a href="../evidence-inspector/VisualEvidenceInspector.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="scan-eye" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Evidence Inspector</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Intelligence</span>
+          <a href="../behavioral-analytics/BehavioralAnalytics.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="activity" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Behavioral Analytics</span>
+          </a>
+          <a href="../risk-intelligence/RiskIntelligence.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="gauge" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Risk Intelligence</span>
+          </a>
+          <a href="../simulation-lab/FraudSimulationLab.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="flask-conical" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Simulation Lab</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Management</span>
+          <a href="../analyst-review/AnalystReviewCenter.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Review Center</span>
+          </a>
+          <a href="../investigation-reports/InvestigationReports.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Reports</span>
+          </a>
+          <a href="../policy-management/PolicyManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Policy Management</span>
+          </a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Administration</span>
+          <a href="../audit-logs/AuditLogs.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="history" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Audit Logs</span>
+          </a>
+          <a href="../user-management/UserManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">User Management</span>
+          </a>
+          <a href="../system-settings/SystemSettings.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">System Settings</span>
+          </a>
+        </div>
+      </nav>
+    </div>
+
+    <div class="p-gutter-md border-t border-sidebar-border flex items-center gap-gutter-md">
+      <div class="w-8 h-8 rounded-full bg-sidebar-muted text-on-sidebar flex items-center justify-center shrink-0">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">AS</span>
+      </div>
+      <div class="flex flex-col">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-sidebar">Ananya Sharma</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-sidebar-muted">Senior Fraud Analyst</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Bar -->
+    <header class="h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+        <a href="../return-claims/ReturnClaims.html" class="text-body-sm font-body text-text-secondary hover:text-primary">Return Claims</a>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-text-secondary"></i>
+        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-text-primary">CLM-2085</span>
+      </nav>
+      <div class="flex items-center gap-gutter-md">
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary tabular-nums hidden lg:inline">14 Dec 2026</span>
+        <div class="relative">
+          <button type="button" onclick="document.getElementById(&#39;ws-notif-panel&#39;).hidden = !document.getElementById(&#39;ws-notif-panel&#39;).hidden;" aria-label="Notifications" class="relative p-gutter-xs rounded-sm text-text-secondary hover:bg-surface-secondary">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-risk-critical"></span>
+          </button>
+          <div id="ws-notif-panel" hidden class="absolute right-0 mt-gutter-sm w-80 bg-surface border border-border rounded shadow-sm z-40 flex flex-col">
+            <header class="px-gutter-md py-gutter-sm border-b border-border flex items-center justify-between">
+              <span class="font-title text-title-sm text-text-primary">Notification Center</span>
+              <button type="button" onclick="document.getElementById(&#39;ws-notif-panel&#39;).hidden = true;" class="text-label-sm font-label text-primary hover:underline">Close</button>
+            </header>
+            <div class="divide-y divide-border text-body-sm">
+              <div class="p-gutter-md"><span class="font-medium text-risk-critical-text">Escalation · CLM-2091</span><p class="text-text-secondary mt-0.5">Routed to Supervisor (Score 88).</p></div>
+              <div class="p-gutter-md"><span class="font-medium text-text-primary">Evidence Request · CLM-2085</span><p class="text-text-secondary mt-0.5">Serial-plate photo pending from CUST-1048.</p></div>
+              <div class="p-gutter-md"><span class="font-medium text-risk-high-text">Failed Job · JOB-VH-902</span><p class="text-text-secondary mt-0.5">VisualHashWorker timeout on CLM-2079.</p></div>
+            </div>
+          </div>
+        </div>
+        <a href="../investigation-reports/InvestigationReports.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-label-md font-label text-text-primary hover:bg-surface-secondary">
+          <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+          <span data-design-text-token="label-md">Case Report</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Case Header Strip -->
+    <section class="bg-surface border-b border-border px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+      <div class="flex flex-wrap items-center gap-gutter-xl">
+        <div>
+          <div class="flex items-center gap-gutter-sm">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-text-primary font-mono">CLM-2085</h1>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-xs bg-risk-high-bg text-risk-high-text text-label-sm font-label">High Risk · 67/100</span>
+            <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-xs bg-surface-secondary text-text-primary text-label-sm font-label border border-border">Pending Analyst Review</span>
+          </div>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary mt-gutter-xs">
+            Customer: <strong class="text-text-primary">Rohan Deshmukh</strong> (<span class="font-mono">CUST-1048</span>) · Order: <span class="font-mono">ORD-9041</span> · Assigned: <strong class="text-text-primary">Ananya Sharma</strong>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <a href="../fraud-network/FraudNetworkGraph.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-label-md font-label text-text-primary hover:bg-surface-secondary">
+          <i data-lucide="share-2" class="w-3.5 h-3.5 text-primary"></i>
+          <span data-design-text-token="label-md">Inspect Graph</span>
+        </a>
+        <a href="../evidence-inspector/VisualEvidenceInspector.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-label-md font-label text-text-primary hover:bg-surface-secondary">
+          <i data-lucide="scan-eye" class="w-3.5 h-3.5 text-primary"></i>
+          <span data-design-text-token="label-md">Inspect Photo</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Three-Column Investigation Workstation -->
+    <main class="flex-1 p-page-margin grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg max-w-[1440px]">
+
+      <!-- LEFT COLUMN (3 cols): Customer, Order, History & Claim Context -->
+      <div class="xl:col-span-3 flex flex-col gap-gutter-lg">
+        <!-- Customer Profile -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between border-b border-border pb-gutter-sm">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Customer Profile</h2>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">CUST-1048</span>
+          </header>
+          <dl class="flex flex-col gap-gutter-sm text-body-sm">
+            <div class="flex justify-between"><dt class="text-text-secondary">Account Created</dt><dd class="text-text-primary tabular-nums">18 Aug 2025</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">Total Orders</dt><dd class="text-text-primary tabular-nums">14 orders</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">Prior Returns</dt><dd class="text-risk-high-text font-medium tabular-nums">5 returns (35.7%)</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">Lifetime Refunds</dt><dd class="text-text-primary tabular-nums">₹21,450</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">City / PIN</dt><dd class="text-text-primary">Pune · 411038</dd></div>
+          </dl>
+        </article>
+
+        <!-- Order & Product Info -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between border-b border-border pb-gutter-sm">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Order &amp; Claim Details</h2>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">ORD-9041</span>
+          </header>
+          <dl class="flex flex-col gap-gutter-sm text-body-sm">
+            <div class="flex flex-col gap-gutter-xs"><dt class="text-text-secondary">Product</dt><dd class="text-text-primary font-medium">Wireless Headphones (WH-400BLK)</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">Purchase Value</dt><dd class="text-text-primary tabular-nums">₹4,999</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">Delivered</dt><dd class="text-text-primary tabular-nums">11 Dec 2026</dd></div>
+            <div class="flex justify-between"><dt class="text-text-secondary">Claim Filed</dt><dd class="text-text-primary tabular-nums">14 Dec 2026</dd></div>
+            <div class="flex flex-col gap-gutter-xs pt-gutter-xs border-t border-border"><dt class="text-text-secondary">Reported Reason</dt><dd class="text-text-primary">Product damaged during delivery; hinge cracked and cable missing.</dd></div>
+          </dl>
+        </article>
+
+        <!-- Customer Investigation History -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between border-b border-border pb-gutter-sm">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Customer Investigation History</h2>
+            <span class="text-label-sm font-label text-text-secondary">2 Prior</span>
+          </header>
+          <div class="flex flex-col gap-gutter-sm text-body-sm">
+            <div class="p-gutter-sm rounded-sm bg-surface-secondary border border-border">
+              <div class="flex justify-between font-mono text-mono-sm"><span class="text-primary">CLM-1904</span><span class="text-risk-low-text">Legitimate</span></div>
+              <p class="text-text-secondary mt-0.5">ORD-8120 · ₹3,299 · 19 Oct 2026</p>
+            </div>
+            <div class="p-gutter-sm rounded-sm bg-surface-secondary border border-border">
+              <div class="flex justify-between font-mono text-mono-sm"><span class="text-primary">CLM-1788</span><span class="text-text-secondary">Inconclusive</span></div>
+              <p class="text-text-secondary mt-0.5">ORD-7645 · ₹5,499 · 02 Sep 2026</p>
+            </div>
+            <div class="pt-gutter-xs border-t border-border">
+              <span class="text-label-sm font-label text-text-secondary uppercase">Linked Account</span>
+              <p class="text-text-primary mt-0.5"><span class="font-mono text-risk-high-text">CUST-1402</span> via <span class="font-mono">DEV-44109</span> (Prior Fraud)</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Submitted Evidence Preview -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-sm">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Submitted Photo</h2>
+            <a href="../evidence-inspector/VisualEvidenceInspector.html" class="text-label-md font-label text-primary hover:underline">Compare</a>
+          </header>
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCcU-lmkDDC0e467V5_Q6_AEaHgXIqO7VVi83MpmWdO2ZqEmxdtarc1yKYHYphQJ-Rfsz0QfVmL_TMgRt76Ef7uwoJqabezoI5KNONNdoA7uxS8OlLxss7MQRSnXi9KEf2t_Ziomy4_lYCa5H2T0_e4Qgs6v5HMTDmlgWlfaUiEFv98iZzqC4bnwUtoUTowZ8mqqag_8yruQGssnzC1Cvmu406W94wQdEGNFgHJIP8BQPNT0DjrgBS4ATHIdFWXk-popl_jez2B" alt="Customer submitted return photograph of wireless headphones in opened box" class="w-full h-36 object-cover rounded-sm border border-border">
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">pHash similarity: 61% vs catalog reference. Supporting signal only.</p>
+        </article>
+      </div>
+
+      <!-- CENTER COLUMN (6 cols): Summary, Expandable 7 Specialist Agents, Evidence Findings, Timeline -->
+      <div class="xl:col-span-6 flex flex-col gap-gutter-lg">
+        <!-- Investigation Summary -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Investigation Summary</h2>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary tabular-nums">Synthetic Demonstration Case</span>
+          </header>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-text-primary">
+            Multiple independent signals indicate elevated return risk: return velocity exceeds the Electronics category baseline (35.7% vs 6.2%), the submitted photograph shows a non-OEM charging cable and scuffed earcup housing, and the customer device identifier links to one previously flagged account. Human review is required before any refund hold or account action.
+          </p>
+          <div class="flex flex-wrap gap-gutter-sm">
+            <span class="px-gutter-sm py-gutter-xs rounded-xs bg-surface-secondary border border-border text-label-sm font-label text-text-primary">3 Supporting Evidence Records</span>
+            <span class="px-gutter-sm py-gutter-xs rounded-xs bg-risk-high-bg border border-border text-label-sm font-label text-risk-high-text">Visual Mismatch Signal</span>
+            <span class="px-gutter-sm py-gutter-xs rounded-xs bg-risk-medium-bg border border-border text-label-sm font-label text-risk-medium-text">Shared Device Link</span>
+          </div>
+        </article>
+
+        <!-- Expandable 7 Specialist Agents (Non-chatbot service panels) -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+            <div>
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Specialist Agent Execution Details (7 Services)</h2>
+              <p class="text-body-sm text-text-secondary">Click any service row to inspect inputs, tools, execution time, and errors.</p>
+            </div>
+            <div class="flex items-center gap-gutter-xs text-label-sm font-label">
+              <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text">6 Completed</span>
+              <span class="px-gutter-xs py-0.5 rounded-xs bg-surface-secondary text-text-secondary border border-border">1 Partial/Skipped</span>
+            </div>
+          </header>
+
+          <div class="divide-y divide-border">
+            <details open class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">1. Claim Analysis Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">142ms · REF-CA-01</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> Order ORD-9041, Claim CLM-2085 text, Courier Manifest</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">order_lookup, text_similarity_v2</span> (Courier Weight API: <span class="text-risk-medium-text">Skipped — Hub scan pending</span>)</div>
+                <div><strong class="text-text-primary">Findings:</strong> Claim filed 70h post-delivery; reason text 84% similar to prior CLM-1904. <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+
+            <details class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">2. Graph Investigation Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">218ms · REF-GR-09</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> CUST-1048, Device DEV-44109, IP 103.42.88.19</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">neo4j_cluster_query, device_fp_matcher</span></div>
+                <div><strong class="text-text-primary">Findings:</strong> Device DEV-44109 shared with CUST-1402 (1 prior confirmed abuse). <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+
+            <details class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">3. Visual Evidence Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">610ms · REF-VE-04</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> Submitted return photo vs SKU WH-400BLK studio baseline</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">phash_compare, paddle_ocr_extract</span></div>
+                <div><strong class="text-text-primary">Findings:</strong> 61.4% pHash similarity; non-OEM cable detected. Supporting signal only. <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+
+            <details class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">4. Behavioral Analysis Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">165ms · REF-BA-12</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> 14 lifetime orders, 5 returns, Electronics baseline</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">velocity_profiler, category_zscore</span></div>
+                <div><strong class="text-text-primary">Findings:</strong> 35.7% return rate vs 6.2% baseline (2.8σ). <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+
+            <details class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">5. Risk Intelligence Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">88ms · REF-RI-02</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> Factor outputs from Agents 1–4</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">weighted_scorer_v2_14</span></div>
+                <div><strong class="text-text-primary">Findings:</strong> Composite 67/100 (High); missing courier weight scored neutrally at 0. <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+
+            <details class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">6. Policy Recommendation Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">54ms · REF-PR-07</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> Score 67, Active Policy POL-v4.2</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">policy_rule_engine</span></div>
+                <div><strong class="text-text-primary">Findings:</strong> Recommends serial-plate photo request before refund release. <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+
+            <details class="py-gutter-sm group">
+              <summary class="flex items-center justify-between cursor-pointer list-none">
+                <div class="flex items-center gap-gutter-sm">
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-text-secondary group-open:rotate-90 transition-transform"></i>
+                  <span class="font-title text-title-sm text-text-primary">7. Explanation Agent</span>
+                  <span class="px-gutter-xs py-0.5 rounded-xs bg-risk-low-bg text-risk-low-text text-label-sm font-label">Completed</span>
+                </div>
+                <span class="font-mono text-mono-sm text-text-secondary tabular-nums">192ms · REF-EX-03</span>
+              </summary>
+              <div class="mt-gutter-sm pl-6 text-body-sm flex flex-col gap-gutter-xs text-text-secondary">
+                <div><strong class="text-text-primary">Input:</strong> All 6 upstream agent outputs</div>
+                <div><strong class="text-text-primary">Tools Used:</strong> <span class="font-mono text-mono-sm">evidence_synthesizer</span></div>
+                <div><strong class="text-text-primary">Findings:</strong> Compiled 3 OBSERVED, 2 INFERRED, and 1 HYPOTHESIS record. <strong class="text-text-primary">Errors:</strong> None.</div>
+              </div>
+            </details>
+          </div>
+        </article>
+
+        <!-- Evidence Findings Table -->
+        <article class="bg-surface border border-border rounded overflow-hidden">
+          <header class="px-gutter-lg py-gutter-md border-b border-border flex items-center justify-between">
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Evidence Findings</h2>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Observed vs Inferred vs Hypothesis</span>
+          </header>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-surface-secondary border-b border-border">
+                <tr>
+                  <th class="px-gutter-md py-gutter-sm text-label-sm font-label text-text-secondary uppercase">ID</th>
+                  <th class="px-gutter-md py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Description</th>
+                  <th class="px-gutter-md py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Classification</th>
+                  <th class="px-gutter-md py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Source</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border text-body-sm">
+                <tr>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-text-primary">FND-01</td>
+                  <td class="px-gutter-md py-gutter-sm text-text-primary">Device DEV-44109 authenticated both CUST-1048 and CUST-1402 within 14 days.</td>
+                  <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-xs py-0.5 rounded-xs bg-primary-container text-on-primary-container text-label-sm font-label">OBSERVED</span></td>
+                  <td class="px-gutter-md py-gutter-sm text-text-secondary">Auth Log · REF-GR-09</td>
+                </tr>
+                <tr>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-text-primary">FND-02</td>
+                  <td class="px-gutter-md py-gutter-sm text-text-primary">Submitted accessory cable differs from OEM braided USB-C cable in catalog.</td>
+                  <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-xs py-0.5 rounded-xs bg-risk-medium-bg text-risk-medium-text text-label-sm font-label">INFERRED</span></td>
+                  <td class="px-gutter-md py-gutter-sm text-text-secondary">Vision · 78% conf.</td>
+                </tr>
+                <tr>
+                  <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-text-primary">FND-03</td>
+                  <td class="px-gutter-md py-gutter-sm text-text-primary">Possible item swap with older-generation headphones; requires serial check.</td>
+                  <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-xs py-0.5 rounded-xs bg-surface-secondary text-text-secondary text-label-sm font-label border border-border">HYPOTHESIS</span></td>
+                  <td class="px-gutter-md py-gutter-sm text-text-secondary">Explanation Agent</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Investigation Timeline -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Investigation Timeline</h2>
+          <ol class="flex flex-col gap-gutter-sm text-body-sm">
+            <li class="flex items-center justify-between py-gutter-xs border-b border-border"><span class="text-text-primary">1. Claim submitted &amp; validated (CLM-2085)</span><span class="font-mono text-mono-sm text-text-secondary tabular-nums">14 Dec 2026 · 09:14 IST</span></li>
+            <li class="flex items-center justify-between py-gutter-xs border-b border-border"><span class="text-text-primary">2. Visual evidence &amp; pHash comparison completed</span><span class="font-mono text-mono-sm text-text-secondary tabular-nums">14 Dec 2026 · 09:14 IST</span></li>
+            <li class="flex items-center justify-between py-gutter-xs border-b border-border"><span class="text-text-primary">3. Customer behaviour &amp; graph relationships examined</span><span class="font-mono text-mono-sm text-text-secondary tabular-nums">14 Dec 2026 · 09:15 IST</span></li>
+            <li class="flex items-center justify-between py-gutter-xs"><span class="text-text-primary">4. Composite risk calculated (67/100) · Analyst review initiated</span><span class="font-mono text-mono-sm text-text-secondary tabular-nums">14 Dec 2026 · 09:16 IST</span></li>
+          </ol>
+        </article>
+      </div>
+
+      <!-- RIGHT COLUMN (3 cols): Risk Safeguards & Analyst Decision Panel -->
+      <div class="xl:col-span-3 flex flex-col gap-gutter-lg">
+        <!-- Risk Score, Confidence & Data Completeness -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Risk Assessment</h2>
+            <span class="px-gutter-sm py-0.5 rounded-xs bg-risk-high-bg text-risk-high-text text-label-sm font-label">High</span>
+          </header>
+          <div class="grid grid-cols-3 gap-gutter-xs text-center border-b border-border pb-gutter-md">
+            <div class="p-gutter-xs rounded-xs bg-surface-secondary">
+              <div class="text-label-sm font-label text-text-secondary">Score</div>
+              <div class="font-headline text-title-lg text-risk-high-text tabular-nums">67</div>
+            </div>
+            <div class="p-gutter-xs rounded-xs bg-surface-secondary">
+              <div class="text-label-sm font-label text-text-secondary">Confidence</div>
+              <div class="font-headline text-title-lg text-text-primary tabular-nums">0.86</div>
+            </div>
+            <div class="p-gutter-xs rounded-xs bg-surface-secondary">
+              <div class="text-label-sm font-label text-text-secondary">Complete</div>
+              <div class="font-headline text-title-lg text-text-primary tabular-nums">92%</div>
+            </div>
+          </div>
+          <div class="flex flex-col gap-gutter-sm text-body-sm">
+            <div class="flex justify-between"><span class="text-text-secondary">Behavioral (25%)</span><span class="font-mono tabular-nums">18 / 25</span></div>
+            <div class="flex justify-between"><span class="text-text-secondary">Graph Risk (25%)</span><span class="font-mono tabular-nums">19 / 25</span></div>
+            <div class="flex justify-between"><span class="text-text-secondary">Visual Evidence (25%)</span><span class="font-mono tabular-nums">17 / 25</span></div>
+            <div class="flex justify-between"><span class="text-text-secondary">Return Velocity (15%)</span><span class="font-mono tabular-nums">9 / 15</span></div>
+            <div class="flex justify-between"><span class="text-text-secondary">Claim Consistency (10%)</span><span class="font-mono tabular-nums">4 / 10</span></div>
+          </div>
+        </article>
+
+        <!-- Missing Evidence, Counter-Evidence & Escalation Rule -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-sm text-body-sm">
+          <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary border-b border-border pb-gutter-xs">Safeguards &amp; Counter-Evidence</h2>
+          <div>
+            <span class="font-medium text-text-primary">Missing Evidence:</span>
+            <p class="text-text-secondary">Courier inbound weight log pending (scored neutrally at 0).</p>
+          </div>
+          <div>
+            <span class="font-medium text-risk-low-text">Counter-Evidence:</span>
+            <p class="text-text-secondary">Verified primary UPI handle; 9 prior orders delivered without dispute.</p>
+          </div>
+          <div class="p-gutter-sm rounded-xs bg-surface-secondary border border-border text-text-secondary">
+            <strong class="text-text-primary">Escalation Rule:</strong> Scores ≥ 80 (Critical) auto-route to Supervisor sign-off.
+          </div>
+        </article>
+
+        <!-- Analyst Decision Panel -->
+        <article class="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="border-b border-border pb-gutter-sm">
+            <h2 data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Analyst Decision Panel</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Human analyst retains final authority.</p>
+          </header>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-text-primary">Analyst Case Notes</span>
+            <textarea rows="3" placeholder="Record verification findings or rationale..." class="w-full rounded-sm border-border bg-surface text-body-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary">Requesting clear photo of inner earcup serial number before refund approval.</textarea>
+          </label>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <button type="button" onclick="document.getElementById(&#39;decision-toast&#39;).hidden = false;" class="w-full px-gutter-md py-gutter-sm rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover text-left flex items-center justify-between">
+              <span>Request Additional Evidence</span>
+              <i data-lucide="camera" class="w-4 h-4"></i>
+            </button>
+            <button type="button" onclick="document.getElementById(&#39;decision-toast&#39;).hidden = false;" class="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary text-left flex items-center justify-between">
+              <span>Mark for Further Investigation</span>
+              <i data-lucide="search" class="w-4 h-4 text-text-secondary"></i>
+            </button>
+            <button type="button" onclick="document.getElementById(&#39;decision-toast&#39;).hidden = false;" class="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary text-left flex items-center justify-between">
+              <span>Escalate to Supervisor</span>
+              <i data-lucide="arrow-up-right" class="w-4 h-4 text-risk-medium"></i>
+            </button>
+            <button type="button" onclick="document.getElementById(&#39;decision-toast&#39;).hidden = false;" class="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-risk-low-text text-label-md font-label hover:bg-risk-low-bg text-left flex items-center justify-between">
+              <span>Mark as Legitimate Return</span>
+              <i data-lucide="check" class="w-4 h-4"></i>
+            </button>
+            <button type="button" onclick="document.getElementById(&#39;decision-toast&#39;).hidden = false;" class="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-text-secondary text-label-md font-label hover:bg-surface-secondary text-left flex items-center justify-between">
+              <span>Mark Inconclusive</span>
+              <i data-lucide="minus-circle" class="w-4 h-4"></i>
+            </button>
+            <button type="button" onclick="document.getElementById(&#39;decision-toast&#39;).hidden = false;" class="w-full px-gutter-md py-gutter-sm rounded-sm bg-risk-critical text-on-risk-critical text-label-md font-label hover:opacity-90 text-left flex items-center justify-between">
+              <span>Confirm Fraud After Review</span>
+              <i data-lucide="shield-x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div id="decision-toast" hidden class="p-gutter-sm rounded-sm bg-risk-low-bg border border-border text-risk-low-text text-body-sm">
+            Action logged to Audit Trail for CLM-2085.
+          </div>
+        </article>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => lucide.createIcons());
+  </script>
+
+
+</body></html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Investigation Reports — Return Shield AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F7F8FA',
+        'on-background': '#202833',
+        'surface': '#FFFFFF',
+        'on-surface': '#202833',
+        'surface-secondary': '#F1F3F5',
+        'on-surface-secondary': '#202833',
+        'surface-hover': '#EAEEF2',
+        'sidebar': '#202833',
+        'on-sidebar': '#F7F8FA',
+        'sidebar-muted': '#2B3544',
+        'on-sidebar-muted': '#CBD2DC',
+        'sidebar-border': '#323D4D',
+        'primary': '#315F91',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#274D76',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#144979',
+        'text-primary': '#202833',
+        'text-secondary': '#676F7C',
+        'text-muted': '#5A6370',
+        'border': '#E1E5EA',
+        'border-strong': '#C8CFD8',
+        'risk-low': '#39795D',
+        'on-risk-low': '#FFFFFF',
+        'risk-low-bg': '#EDF6F1',
+        'risk-low-text': '#265440',
+        'risk-medium': '#B78132',
+        'on-risk-medium': '#1A1C1F',
+        'risk-medium-bg': '#FBF4E8',
+        'risk-medium-text': '#7D5802',
+        'risk-high': '#C65B4B',
+        'on-risk-high': '#0F1112',
+        'risk-high-bg': '#FDF0EE',
+        'risk-high-text': '#9E3B2D',
+        'risk-critical': '#A83E43',
+        'on-risk-critical': '#FFFFFF',
+        'risk-critical-bg': '#FBECEE',
+        'risk-critical-text': '#8B2D32',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-background text-text-primary font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <aside class="w-60 shrink-0 min-h-[1024px] bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="flex flex-col">
+      <div class="h-14 px-gutter-lg border-b border-sidebar-border flex items-center">
+        <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-sm">
+          <div class="w-7 h-7 rounded-xs bg-primary text-on-primary flex items-center justify-center shrink-0"><i data-lucide="shield-check" class="w-4 h-4"></i></div>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-sidebar">Return Shield AI</span>
+        </a>
+      </div>
+      <nav class="p-gutter-md flex flex-col gap-gutter-lg" aria-label="Main navigation">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Overview</span>
+          <a href="../dashboard/RiskIntelligenceDashboard.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Dashboard</span></a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Investigations</span>
+          <a href="../return-claims/ReturnClaims.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="file-text" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Return Claims</span></a>
+          <a href="../investigation-workstation/InvestigationWorkstation.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="microscope" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Workstation</span></a>
+          <a href="../fraud-network/FraudNetworkGraph.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="share-2" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Fraud Network</span></a>
+          <a href="../evidence-inspector/VisualEvidenceInspector.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="scan-eye" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Evidence Inspector</span></a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Intelligence</span>
+          <a href="../behavioral-analytics/BehavioralAnalytics.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="activity" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Behavioral Analytics</span></a>
+          <a href="../risk-intelligence/RiskIntelligence.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="gauge" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Risk Intelligence</span></a>
+          <a href="../simulation-lab/FraudSimulationLab.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="flask-conical" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Simulation Lab</span></a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Management</span>
+          <a href="../analyst-review/AnalystReviewCenter.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Review Center</span></a>
+          <a href="../investigation-reports/InvestigationReports.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm bg-sidebar-muted text-on-sidebar"><i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Reports</span></a>
+          <a href="../policy-management/PolicyManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Policy Management</span></a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">Administration</span>
+          <a href="../audit-logs/AuditLogs.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="history" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">Audit Logs</span></a>
+          <a href="../user-management/UserManagement.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="users" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">User Management</span></a>
+          <a href="../system-settings/SystemSettings.html" class="flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"><i data-lucide="settings" class="w-4 h-4 shrink-0"></i><span data-design-text-token="label-lg" class="font-label text-label-lg">System Settings</span></a>
+        </div>
+      </nav>
+    </div>
+    <div class="p-gutter-md border-t border-sidebar-border flex items-center gap-gutter-md">
+      <div class="w-8 h-8 rounded-full bg-sidebar-muted text-on-sidebar flex items-center justify-center shrink-0"><span data-design-text-token="label-sm" class="font-label text-label-sm">AS</span></div>
+      <div class="flex flex-col"><span data-design-text-token="label-md" class="font-label text-label-md text-on-sidebar">Ananya Sharma</span><span data-design-text-token="body-sm" class="font-body text-body-sm text-on-sidebar-muted">Senior Fraud Analyst</span></div>
+    </div>
+  </aside>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Management</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-text-secondary"></i>
+        <span data-design-text-token="title-sm" class="font-title text-title-sm text-text-primary">Investigation Reports</span>
+      </nav>
+      <div class="flex items-center gap-gutter-sm">
+        <span class="px-gutter-sm py-gutter-xs rounded-xs bg-surface-secondary border border-border text-label-sm font-label text-text-secondary">PDF Export (Planned)</span>
+      </div>
+    </header>
+
+    <main class="flex-1 p-page-margin flex flex-col gap-gutter-lg max-w-[1440px]">
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary">Investigation Case Report · RPT-2085</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Print-structured dossier compiling claim facts, specialist agent findings, and analyst determination.</p>
+        </div>
+        <select aria-label="Select case report" class="rounded-sm border-border bg-surface text-body-md py-gutter-xs px-gutter-md">
+          <option>RPT-2085 · CLM-2085 (Wireless Headphones)</option>
+          <option>RPT-2091 · CLM-2091 (4K Mirrorless Camera)</option>
+        </select>
+      </div>
+
+      <!-- Formal Dossier Document -->
+      <article class="bg-surface border border-border rounded p-section flex flex-col gap-gutter-xl max-w-4xl">
+        <header class="border-b border-border pb-gutter-lg flex flex-wrap items-start justify-between gap-gutter-md">
+          <div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-secondary uppercase">Return Shield AI · Case Dossier</span>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-text-primary mt-gutter-xs">Claim CLM-2085 — Investigation Summary</h2>
+          </div>
+          <div class="text-right font-mono text-mono-sm text-text-secondary">
+            <div>Report ID: RPT-2085</div>
+            <div>Generated: 14 Dec 2026 · 14:20 IST</div>
+            <div>Audit Ref: AUD-99412-B</div>
+          </div>
+        </header>
+
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg text-body-sm">
+          <div class="p-gutter-md rounded-sm bg-surface-secondary border border-border">
+            <div class="text-label-sm font-label text-text-secondary uppercase mb-gutter-xs">Customer &amp; Order</div>
+            <div class="font-medium text-text-primary">Rohan Deshmukh (CUST-1048)</div>
+            <div class="text-text-secondary font-mono">ORD-9041 · ₹4,999</div>
+          </div>
+          <div class="p-gutter-md rounded-sm bg-surface-secondary border border-border">
+            <div class="text-label-sm font-label text-text-secondary uppercase mb-gutter-xs">Composite Risk Score</div>
+            <div class="font-headline text-title-lg text-risk-high-text tabular-nums">67 / 100 (High)</div>
+            <div class="text-text-secondary">Confidence: 0.86 · 92% data</div>
+          </div>
+          <div class="p-gutter-md rounded-sm bg-surface-secondary border border-border">
+            <div class="text-label-sm font-label text-text-secondary uppercase mb-gutter-xs">Analyst Decision</div>
+            <div class="font-medium text-text-primary">Additional Evidence Requested</div>
+            <div class="text-text-secondary">Analyst: Ananya Sharma</div>
+          </div>
+        </section>
+
+        <section class="flex flex-col gap-gutter-sm">
+          <h3 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Evidence Findings &amp; Agent Outputs</h3>
+          <ul class="list-disc pl-5 flex flex-col gap-gutter-xs text-body-md text-text-primary">
+            <li><strong>OBSERVED (REF-GR-09):</strong> Device fingerprint DEV-44109 shared with previously flagged account CUST-1402.</li>
+            <li><strong>INFERRED (REF-VE-04):</strong> Submitted return photo shows 61.4% pHash similarity and non-OEM charging cable.</li>
+            <li><strong>OBSERVED (REF-BA-12):</strong> Customer return rate is 35.7% (5 of 14 orders) vs 6.2% Electronics baseline.</li>
+          </ul>
+        </section>
+
+        <section class="flex flex-col gap-gutter-sm border-t border-border pt-gutter-lg">
+          <h3 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Final Outcome &amp; Audit References</h3>
+          <p class="text-body-md text-text-secondary">
+            Refund hold remains provisional pending customer submission of serial-plate photograph. All automated agent runs and analyst notes are recorded under tamper-evident audit reference <span class="font-mono text-text-primary">AUD-99412-B</span>.
+          </p>
+        </section>
+      </article>
+    </main>
+  </div>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+
+
+</body></html>
