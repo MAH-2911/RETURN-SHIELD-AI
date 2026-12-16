@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -12,9 +13,11 @@ from app.database.mongodb import get_database, serialize_doc
 from app.schemas.domain import EvidenceNoteUpdate
 
 router = APIRouter(prefix="/evidence", tags=["Visual Evidence"])
+logger = logging.getLogger("return_shield_ai.evidence")
 
 ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 ALLOWED_CONTENT_TYPES = {"image/png", "image/jpeg", "image/webp", "image/bmp"}
+ALLOWED_EVIDENCE_CATEGORIES = {"auto", "product_evidence", "receipt_invoice", "shipping_label"}
 
 
 @router.get("/{claim_id}")
@@ -38,6 +41,7 @@ def list_evidence_for_claim(
 async def upload_evidence(
     claim_id: str = Form(...),
     analyst_note: str = Form(default=""),
+    evidence_category: str = Form(default="auto"),
     file: UploadFile = File(...),
     current_user: dict = Depends(get_current_user),
     db: Database = Depends(get_database),
@@ -81,9 +85,17 @@ async def upload_evidence(
         (prod or {}).get("expected_ocr_tokens", []),
     )
 
+    safe_category = evidence_category if evidence_category in ALLOWED_EVIDENCE_CATEGORIES else "auto"
+
     try:
-        analysis = analyze_image_evidence(dest_path, reference_path=ref_path, enable_ocr=True)
+        analysis = analyze_image_evidence(
+            dest_path,
+            reference_path=ref_path,
+            enable_ocr=True,
+            evidence_category=safe_category,
+        )
     except Exception as exc:
+        logger.warning("Evidence analysis failed for %s: %s", orig_name, exc)
         dest_path.unlink(missing_ok=True)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid or unreadable image file: {exc}")
 
@@ -99,6 +111,7 @@ async def upload_evidence(
         "claim_id": claim_id,
         "filename": orig_name,
         "content_type": file.content_type or "image/png",
+        "evidence_category": safe_category,
         "storage_path": str(dest_path),
         "sha256": analysis["sha256"],
         "file_size_bytes": analysis["file_size_bytes"],
@@ -112,13 +125,21 @@ async def upload_evidence(
     }
     db["evidence"].insert_one(doc)
 
+    ocr_meta = analysis.get("ocr_metadata") or {}
     record_audit_event(
         db,
         actor_id=current_user["user_code"],
         actor_email=current_user["email"],
         event_type="EVIDENCE_UPLOADED",
         record_ref=claim_id,
-        details={"evidence_id": ev_id, "sha256": analysis["sha256"], "phash": analysis["phash"]},
+        details={
+            "evidence_id": ev_id,
+            "sha256": analysis["sha256"],
+            "phash": analysis["phash"],
+            "ocr_status": analysis.get("ocr_status"),
+            "ocr_word_count": ocr_meta.get("ocr_word_count", 0),
+            "detected_document_type": ocr_meta.get("detected_document_type"),
+        },
         is_synthetic=bool(claim.get("is_synthetic", False)),
     )
     return serialize_doc(doc)

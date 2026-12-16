@@ -6,7 +6,7 @@ from app.agents.orchestrator import get_active_policy
 from app.api.deps import get_current_user, require_admin
 from app.audit.logger import record_audit_event
 from app.core.config import get_settings
-from app.cv.evidence import is_tesseract_available
+from app.cv.evidence import get_tesseract_version, is_tesseract_available, resolve_tesseract_cmd
 from app.database.mongodb import get_database, mongo_manager, serialize_doc
 from app.schemas.domain import SystemSettingsUpdate
 
@@ -31,6 +31,8 @@ def system_health(db: Database = Depends(get_database)):
         },
         "capabilities": {
             "tesseract_ocr_available": is_tesseract_available(),
+            "tesseract_version": get_tesseract_version(),
+            "tesseract_cmd": resolve_tesseract_cmd(),
             "isolation_forest_available": True,
             "networkx_graph_available": True,
             "llm_provider": settings.LLM_PROVIDER,
@@ -85,6 +87,7 @@ def get_system_settings(
             "llm_configured": bool(settings.LLM_API_KEY),
             "deterministic_fallback": True,
             "tesseract_ocr_available": is_tesseract_available(),
+            "tesseract_version": get_tesseract_version(),
             "active_thresholds": policy.get("thresholds", {}),
             "active_weights": policy.get("weights", {}),
         },

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     LLM_MODEL: str = ""
     LLM_BASE_URL: str = ""
 
+    # Optional explicit path to Tesseract OCR executable (auto-discovered if blank)
+    TESSERACT_CMD: str = ""
+
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 240
 
     model_config = SettingsConfigDict(

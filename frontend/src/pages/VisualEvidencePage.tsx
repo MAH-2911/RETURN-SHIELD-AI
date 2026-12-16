@@ -13,6 +13,7 @@ export function VisualEvidencePage() {
   const selectedClaim = searchParams.get('claim') || 'CLM-2085'
 
   const [showOverlay, setShowOverlay] = useState(false)
+  const [uploadCategory, setUploadCategory] = useState('auto')
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [noteText, setNoteText] = useState('')
   const [noteSavedMsg, setNoteSavedMsg] = useState<string | null>(null)
@@ -31,6 +32,7 @@ export function VisualEvidencePage() {
     mutationFn: async (file: File) => {
       const formData = new FormData()
       formData.append('claim_id', selectedClaim)
+      formData.append('evidence_category', uploadCategory)
       formData.append('analyst_note', 'Uploaded via Visual Evidence Inspector')
       formData.append('file', file)
       return apiFetch<EvidenceRecord>('/evidence/upload', {
@@ -101,6 +103,18 @@ export function VisualEvidencePage() {
                 {c.claim_id} · {c.product_name}
               </option>
             ))}
+          </select>
+
+          <select
+            aria-label="Evidence document type"
+            value={uploadCategory}
+            onChange={(e) => setUploadCategory(e.target.value)}
+            className="rounded-sm border-border bg-surface text-body-md py-gutter-xs px-gutter-md"
+          >
+            <option value="auto">Auto-Detect Evidence Type</option>
+            <option value="product_evidence">Product Photo</option>
+            <option value="receipt_invoice">Receipt / Invoice</option>
+            <option value="shipping_label">Shipping Label</option>
           </select>
 
           <label className="cursor-pointer inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover">
@@ -250,14 +264,60 @@ export function VisualEvidencePage() {
 
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
             <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
-              <h2 className="font-title text-title-md text-text-primary">OCR-Extracted Text &amp; Labels</h2>
+              <header className="flex items-center justify-between">
+                <h2 className="font-title text-title-md text-text-primary">OCR-Extracted Text &amp; Labels</h2>
+                {activeEvidence?.analysis.ocr_metadata?.tesseract_version && (
+                  <span className="font-mono text-mono-sm text-text-secondary">
+                    Tesseract v{activeEvidence.analysis.ocr_metadata.tesseract_version}
+                  </span>
+                )}
+              </header>
               <div className="p-gutter-md rounded-sm bg-surface-secondary border border-border font-mono text-mono-sm text-text-primary whitespace-pre-wrap">
                 {activeEvidence
-                  ? `OCR_STATUS: ${activeEvidence.analysis.ocr_status}\nEXTRACTED_TEXT: ${
-                      activeEvidence.analysis.ocr_text || '(No legible text extracted or Tesseract binary unavailable on host)'
+                  ? `OCR_STATUS: ${activeEvidence.analysis.ocr_status} (${activeEvidence.analysis.ocr_metadata?.ocr_quality || 'unknown'})\nDOC_TYPE: ${
+                      activeEvidence.analysis.ocr_metadata?.detected_document_type || 'general'
+                    } · WORDS: ${activeEvidence.analysis.ocr_metadata?.ocr_word_count ?? 0} · CONF: ${
+                      activeEvidence.analysis.ocr_metadata?.ocr_mean_confidence ?? 0
+                    }% · ROTATION: ${activeEvidence.analysis.ocr_metadata?.ocr_rotation_corrected_deg ?? 0}°\nEXTRACTED_TEXT:\n${
+                      activeEvidence.analysis.ocr_text || '(No legible text extracted)'
                     }`
                   : 'Upload an evidence image to inspect OCR extraction output.'}
               </div>
+              {activeEvidence?.analysis.ocr_metadata && (
+                <dl className="grid grid-cols-2 gap-gutter-xs text-body-sm">
+                  <div>
+                    <dt className="text-text-secondary">Detected Order IDs</dt>
+                    <dd className="font-mono text-text-primary">
+                      {activeEvidence.analysis.ocr_metadata.detected_order_ids?.join(', ') || 'None'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">Detected Amounts (INR)</dt>
+                    <dd className="font-mono text-text-primary">
+                      {activeEvidence.analysis.ocr_metadata.detected_amounts_inr?.length
+                        ? activeEvidence.analysis.ocr_metadata.detected_amounts_inr.map((a) => `₹${a}`).join(', ')
+                        : 'None'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">Detected Weights (g)</dt>
+                    <dd className="font-mono text-text-primary">
+                      {activeEvidence.analysis.ocr_metadata.detected_weights_grams?.length
+                        ? activeEvidence.analysis.ocr_metadata.detected_weights_grams.map((w) => `${w}g`).join(', ')
+                        : 'None'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">Detected Serials / SKUs</dt>
+                    <dd className="font-mono text-text-primary">
+                      {[
+                        ...(activeEvidence.analysis.ocr_metadata.detected_skus || []),
+                        ...(activeEvidence.analysis.ocr_metadata.detected_serials || []),
+                      ].join(', ') || 'None'}
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </article>
 
             <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">

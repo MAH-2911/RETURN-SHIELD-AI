@@ -27,6 +27,7 @@ interface SystemSettingsResponse {
     llm_configured: boolean
     deterministic_fallback: boolean
     tesseract_ocr_available: boolean
+    tesseract_version?: string | null
     active_thresholds: Record<string, number>
     active_weights: Record<string, number>
   }
@@ -132,7 +133,9 @@ export function SystemSettingsPage() {
             <div className="flex justify-between py-gutter-xs">
               <dt className="text-text-secondary">Tesseract OCR Binary</dt>
               <dd className="font-mono">
-                {data.agents_and_models.tesseract_ocr_available ? 'Available' : 'Fallback Mode (Not Installed on Host)'}
+                {data.agents_and_models.tesseract_ocr_available
+                  ? `Available (${data.agents_and_models.tesseract_version || 'Tesseract'})`
+                  : 'Fallback Mode (Not Installed on Host)'}
               </dd>
             </div>
           </dl>

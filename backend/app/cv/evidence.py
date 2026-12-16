@@ -1,16 +1,320 @@
 import hashlib
+import logging
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 import cv2
 import imagehash
 import numpy as np
-from PIL import Image, ImageDraw, ExifTags
+from PIL import Image, ImageDraw, ImageOps, ExifTags
 import pytesseract
+from pytesseract import Output
+from app.core.config import get_settings
+
+logger = logging.getLogger("return_shield_ai.cv")
+
+DEFAULT_WINDOWS_TESSERACT_PATHS = [
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+    r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+]
+
+
+def resolve_tesseract_cmd() -> str | None:
+    """Locate and configure the Tesseract executable reliably across environments."""
+    settings = get_settings()
+    configured = (settings.TESSERACT_CMD or "").strip()
+    if configured and Path(configured).is_file():
+        pytesseract.pytesseract.tesseract_cmd = configured
+        return configured
+
+    on_path = shutil.which("tesseract")
+    if on_path:
+        pytesseract.pytesseract.tesseract_cmd = on_path
+        return on_path
+
+    for candidate in DEFAULT_WINDOWS_TESSERACT_PATHS:
+        if Path(candidate).is_file():
+            pytesseract.pytesseract.tesseract_cmd = candidate
+            return candidate
+
+    return None
 
 
 def is_tesseract_available() -> bool:
-    return shutil.which("tesseract") is not None
+    return resolve_tesseract_cmd() is not None
+
+
+def get_tesseract_version() -> str | None:
+    cmd = resolve_tesseract_cmd()
+    if not cmd:
+        return None
+    try:
+        return str(pytesseract.get_tesseract_version())
+    except Exception as exc:
+        logger.warning("Failed querying Tesseract version at %s: %s", cmd, exc)
+        return None
+
+
+def _preprocess_for_ocr(cv_img: np.ndarray) -> tuple[np.ndarray, list[str]]:
+    """
+    Prepare receipts, invoices, shipping labels, and product photos for Tesseract OCR:
+    - Upscale low-resolution images
+    - Grayscale conversion & CLAHE contrast enhancement
+    - Bilateral denoising + mild unsharp masking for blurry photos
+    - Otsu binary thresholding
+    """
+    steps: list[str] = []
+    h, w = cv_img.shape[:2]
+
+    # Upscale smaller images so small receipt/label characters are legible
+    if min(h, w) < 900:
+        scale = min(2.5, 900.0 / max(1, min(h, w)))
+        cv_img = cv2.resize(cv_img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        steps.append(f"upscale_{scale:.1f}x")
+
+    gray = cv2.cvtColor(cv_img, cv2.COLOR_BGR2GRAY) if len(cv_img.shape) == 3 else cv_img
+    steps.append("grayscale")
+
+    # Contrast Limited Adaptive Histogram Equalization (helps faded thermal receipts / uneven lighting)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    enhanced = clahe.apply(gray)
+    steps.append("clahe_contrast")
+
+    # Denoise while preserving character edges, then gently sharpen if blurry
+    lap_var = float(cv2.Laplacian(enhanced, cv2.CV_64F).var())
+    denoised = cv2.bilateralFilter(enhanced, d=5, sigmaColor=50, sigmaSpace=50)
+    steps.append("bilateral_denoise")
+
+    if lap_var < 180.0:
+        blurred = cv2.GaussianBlur(denoised, (0, 0), sigmaX=1.5)
+        denoised = cv2.addWeighted(denoised, 1.5, blurred, -0.5, 0)
+        steps.append("unsharp_blur_recovery")
+
+    _, binary = cv2.threshold(denoised, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    steps.append("otsu_threshold")
+    return binary, steps
+
+
+def _run_tesseract_candidate(img_arr: np.ndarray) -> tuple[str, float, int]:
+    """Run Tesseract image_to_data and return (text, mean_confidence, word_count)."""
+    data = pytesseract.image_to_data(
+        img_arr,
+        lang="eng",
+        config="--oem 3 --psm 6",
+        output_type=Output.DICT,
+    )
+    words: list[str] = []
+    confs: list[float] = []
+    n = len(data.get("text", []))
+    for i in range(n):
+        txt = (data["text"][i] or "").strip()
+        try:
+            conf = float(data["conf"][i])
+        except (ValueError, TypeError):
+            conf = -1.0
+        if txt and conf >= 0:
+            words.append(txt)
+            confs.append(conf)
+
+    # Reconstruct clean text preserving line structure via image_to_string fallback if words exist
+    joined_text = pytesseract.image_to_string(img_arr, lang="eng", config="--oem 3 --psm 6").strip()
+    if not joined_text and words:
+        joined_text = " ".join(words)
+    mean_conf = round(sum(confs) / len(confs), 1) if confs else 0.0
+    return joined_text, mean_conf, len(words)
+
+
+def _alnum_count(text: str) -> int:
+    return sum(1 for ch in text if ch.isalnum())
+
+
+def extract_ocr_metadata(text: str, evidence_category: str = "auto") -> dict[str, Any]:
+    """Parse structured fields for receipts, invoices, shipping labels, and product evidence."""
+    upper = text.upper()
+
+    order_ids = sorted(set(re.findall(r"\bORD[-_\s]?\d{3,8}\b", upper)))
+    claim_ids = sorted(set(re.findall(r"\bCLM[-_\s]?\d{3,8}\b", upper)))
+    skus = sorted(set(re.findall(r"\b(?:WH|CAM|KB|SW|SHOE|DOCK|EB|APPL)-[A-Z0-9]{2,10}\b", upper)))
+
+    # Monetary amounts (INR / Rs / ₹)
+    amount_matches = re.findall(r"(?:INR|RS\.?|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)", upper)
+    detected_amounts: list[float] = []
+    for m in amount_matches:
+        try:
+            detected_amounts.append(float(m.replace(",", "")))
+        except ValueError:
+            pass
+
+    # Package weights (e.g., 380g, 1.18 kg)
+    weight_matches = re.findall(r"\b(\d+(?:\.\d+)?)\s*(KG|G|GRAMS)\b", upper)
+    detected_weights_grams: list[float] = []
+    for val_s, unit in weight_matches:
+        try:
+            val = float(val_s)
+            detected_weights_grams.append(round(val * 1000.0 if unit == "KG" else val, 1))
+        except ValueError:
+            pass
+
+    # Serial / IMEI / Batch / AWB tokens
+    serial_matches = re.findall(
+        r"(?:SERIAL|S/N|SN|IMEI|BATCH|AWB|TRACKING)\s*[:#-]?\s*([A-Z0-9-]{4,24})",
+        upper,
+    )
+
+    # Document type classification
+    if evidence_category != "auto":
+        doc_type = evidence_category
+    elif any(k in upper for k in ("AWB", "TRACKING", "COURIER", "SHIP TO", "DISPATCH", "PIN")):
+        doc_type = "shipping_label"
+    elif any(k in upper for k in ("INVOICE", "RECEIPT", "GSTIN", "TAX", "TOTAL", "SUBTOTAL", "PAID")):
+        doc_type = "receipt_invoice"
+    elif skus or serial_matches or any(k in upper for k in ("MODEL", "SKU", "OEM", "WARRANTY")):
+        doc_type = "product_evidence"
+    elif _alnum_count(text) == 0:
+        doc_type = "unreadable_or_no_text"
+    else:
+        doc_type = "general_evidence"
+
+    return {
+        "detected_document_type": doc_type,
+        "detected_order_ids": order_ids,
+        "detected_claim_ids": claim_ids,
+        "detected_skus": skus,
+        "detected_amounts_inr": sorted(set(detected_amounts)),
+        "detected_weights_grams": sorted(set(detected_weights_grams)),
+        "detected_serials": sorted(set(serial_matches)),
+    }
+
+
+def _run_ocr_pipeline(file_path: Path, cv_img: np.ndarray | None, evidence_category: str = "auto") -> dict[str, Any]:
+    cmd = resolve_tesseract_cmd()
+    if not cmd:
+        logger.warning("Tesseract executable not found; using fallback mode for %s", file_path.name)
+        return {
+            "ocr_available": False,
+            "ocr_status": "tesseract_unavailable_fallback",
+            "ocr_text": "",
+            "ocr_metadata": {
+                "tesseract_cmd": None,
+                "tesseract_version": None,
+                "ocr_quality": "unavailable",
+                "ocr_word_count": 0,
+                "ocr_mean_confidence": 0.0,
+                "ocr_rotation_corrected_deg": 0,
+                "ocr_preprocessing_applied": [],
+                **extract_ocr_metadata("", evidence_category=evidence_category),
+            },
+        }
+
+    version = get_tesseract_version()
+    if cv_img is None or cv_img.size == 0:
+        logger.warning("OpenCV could not decode %s for OCR preprocessing", file_path.name)
+        return {
+            "ocr_available": True,
+            "ocr_status": "ocr_unreadable_image",
+            "ocr_text": "",
+            "ocr_metadata": {
+                "tesseract_cmd": cmd,
+                "tesseract_version": version,
+                "ocr_quality": "unreadable",
+                "ocr_word_count": 0,
+                "ocr_mean_confidence": 0.0,
+                "ocr_rotation_corrected_deg": 0,
+                "ocr_preprocessing_applied": [],
+                **extract_ocr_metadata("", evidence_category=evidence_category),
+            },
+        }
+
+    try:
+        # Respect EXIF orientation first via Pillow, then convert to BGR ndarray
+        with Image.open(file_path) as pil_src:
+            oriented = ImageOps.exif_transpose(pil_src).convert("RGB")
+            oriented_bgr = cv2.cvtColor(np.array(oriented), cv2.COLOR_RGB2BGR)
+
+        preprocessed, prep_steps = _preprocess_for_ocr(oriented_bgr)
+
+        # Evaluate 0-degree preprocessed + raw grayscale; pick stronger result
+        best_text, best_conf, best_words = _run_tesseract_candidate(preprocessed)
+        best_rot = 0
+
+        # If initial 0-degree pass extracted very little text, check 90/270/180 rotations (handles rotated receipts/labels)
+        if _alnum_count(best_text) < 8:
+            for deg, rot_code in (
+                (90, cv2.ROTATE_90_CLOCKWISE),
+                (270, cv2.ROTATE_90_COUNTERCLOCKWISE),
+                (180, cv2.ROTATE_180),
+            ):
+                rotated = cv2.rotate(preprocessed, rot_code)
+                cand_text, cand_conf, cand_words = _run_tesseract_candidate(rotated)
+                if _alnum_count(cand_text) > _alnum_count(best_text) + 3 or (
+                    _alnum_count(cand_text) >= 6 and cand_conf > best_conf + 10
+                ):
+                    best_text, best_conf, best_words = cand_text, cand_conf, cand_words
+                    best_rot = deg
+
+        # Also check unthresholded grayscale at best rotation if binary threshold dropped thin text
+        if _alnum_count(best_text) < 6:
+            gray_fallback = cv2.cvtColor(oriented_bgr, cv2.COLOR_BGR2GRAY)
+            raw_text, raw_conf, raw_words = _run_tesseract_candidate(gray_fallback)
+            if _alnum_count(raw_text) > _alnum_count(best_text):
+                best_text, best_conf, best_words = raw_text, raw_conf, raw_words
+                prep_steps.append("raw_grayscale_fallback")
+
+        alnum_len = _alnum_count(best_text)
+        if alnum_len == 0:
+            ocr_quality = "unreadable_or_no_text"
+            status_str = "tesseract_executed_no_text"
+        elif best_conf < 45.0:
+            ocr_quality = "low_confidence"
+            status_str = "tesseract_executed_low_confidence"
+        else:
+            ocr_quality = "good"
+            status_str = "tesseract_executed"
+
+        parsed_fields = extract_ocr_metadata(best_text, evidence_category=evidence_category)
+        logger.info(
+            "OCR %s on %s: words=%d conf=%.1f rot=%d doc_type=%s",
+            status_str,
+            file_path.name,
+            best_words,
+            best_conf,
+            best_rot,
+            parsed_fields["detected_document_type"],
+        )
+
+        return {
+            "ocr_available": True,
+            "ocr_status": status_str,
+            "ocr_text": best_text,
+            "ocr_metadata": {
+                "tesseract_cmd": cmd,
+                "tesseract_version": version,
+                "ocr_quality": ocr_quality,
+                "ocr_word_count": best_words,
+                "ocr_mean_confidence": best_conf,
+                "ocr_rotation_corrected_deg": best_rot,
+                "ocr_preprocessing_applied": prep_steps,
+                **parsed_fields,
+            },
+        }
+    except Exception as exc:
+        logger.exception("Tesseract OCR failed on %s: %s", file_path.name, exc)
+        return {
+            "ocr_available": True,
+            "ocr_status": f"tesseract_error: {exc}",
+            "ocr_text": "",
+            "ocr_metadata": {
+                "tesseract_cmd": cmd,
+                "tesseract_version": version,
+                "ocr_quality": "error",
+                "ocr_word_count": 0,
+                "ocr_mean_confidence": 0.0,
+                "ocr_rotation_corrected_deg": 0,
+                "ocr_preprocessing_applied": [],
+                **extract_ocr_metadata("", evidence_category=evidence_category),
+            },
+        }
 
 
 def ensure_catalog_reference_image(catalog_dir: Path, sku: str, product_name: str, expected_tokens: list[str] | None = None) -> Path:
@@ -38,6 +342,7 @@ def analyze_image_evidence(
     file_path: Path,
     reference_path: Path | None = None,
     enable_ocr: bool = True,
+    evidence_category: str = "auto",
 ) -> dict[str, Any]:
     raw_bytes = file_path.read_bytes()
     sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
@@ -97,20 +402,24 @@ def analyze_image_evidence(
             if mean_diff > 35:
                 diff_regions.append("Substantial color/geometry variance vs catalog reference frame")
 
-    ocr_text = ""
-    ocr_available = False
-    ocr_status = "disabled"
     if enable_ocr:
-        if is_tesseract_available():
-            try:
-                with Image.open(file_path) as ocr_img:
-                    ocr_text = pytesseract.image_to_string(ocr_img.convert("RGB")).strip()
-                ocr_available = True
-                ocr_status = "tesseract_executed"
-            except Exception as exc:
-                ocr_status = f"tesseract_error: {exc}"
-        else:
-            ocr_status = "tesseract_unavailable_fallback"
+        ocr_res = _run_ocr_pipeline(file_path, cv_img, evidence_category=evidence_category)
+    else:
+        ocr_res = {
+            "ocr_available": is_tesseract_available(),
+            "ocr_status": "disabled",
+            "ocr_text": "",
+            "ocr_metadata": {
+                "tesseract_cmd": resolve_tesseract_cmd(),
+                "tesseract_version": get_tesseract_version(),
+                "ocr_quality": "disabled",
+                "ocr_word_count": 0,
+                "ocr_mean_confidence": 0.0,
+                "ocr_rotation_corrected_deg": 0,
+                "ocr_preprocessing_applied": [],
+                **extract_ocr_metadata("", evidence_category=evidence_category),
+            },
+        }
 
     return {
         "sha256": sha256_hex,
@@ -128,9 +437,10 @@ def analyze_image_evidence(
         "phash_similarity_pct": phash_similarity_pct,
         "histogram_similarity_pct": histogram_similarity_pct,
         "diff_regions": diff_regions,
-        "ocr_available": ocr_available,
-        "ocr_status": ocr_status,
-        "ocr_text": ocr_text,
+        "ocr_available": ocr_res["ocr_available"],
+        "ocr_status": ocr_res["ocr_status"],
+        "ocr_text": ocr_res["ocr_text"],
+        "ocr_metadata": ocr_res["ocr_metadata"],
         "evidentiary_disclaimer": (
             "Perceptual hashing, histogram similarity, and OCR provide supporting signals only. "
             "They do not independently prove physical product identity, deliberate damage, or empty-box claims."

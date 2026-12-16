@@ -12,7 +12,7 @@ Git Branch: `master`
 - **Seven Specialist Agents & Orchestrator (`backend/app/agents/`):**
   - `AG-01` Claim Analysis Agent (order-claim consistency, outbound/inbound courier weight variance, `SequenceMatcher` prior-reason similarity)
   - `AG-02` Graph Investigation Agent (NetworkX cluster & shared-device/IP/address analysis)
-  - `AG-03` Visual Evidence Agent (Pillow, ImageHash `pHash`/`dHash`/`aHash`, OpenCV histogram/diff, cross-claim duplicate image detection via `exact_sha256` & `near_duplicate_phash`, optional Tesseract OCR fallback, EXIF-absent neutrality)
+  - `AG-03` Visual Evidence Agent (Pillow, ImageHash `pHash`/`dHash`/`aHash`, OpenCV histogram/diff, cross-claim duplicate image detection via `exact_sha256` & `near_duplicate_phash`, Tesseract OCR `v5.5.3.20260724` with OpenCV preprocessing, rotation recovery, and structured receipt/invoice/shipping-label parsing, EXIF-absent neutrality)
   - `AG-04` Behavioral Analysis Agent (Scikit-learn `IsolationForest`, 90-day velocity, `<3` orders insufficient-history guardrail)
   - `AG-05` Risk Intelligence Agent (5-factor weighted scoring `25/25/25/15/10`, confidence & completeness separation, 2-factor Critical safeguard, no upward renormalization on missing data)
   - `AG-06` Policy Recommendation Agent (configurable rules in MongoDB `policies` collection)
@@ -26,20 +26,20 @@ Git Branch: `master`
 ---
 
 ## 2. Pending / Optional Modules
-- None for the core academic MVP scope. (Host-level native Tesseract OCR binary and external LLM API keys are optional runtime environment configurations.)
+- None for the core academic MVP scope. (External LLM API keys in `AG-07` are optional runtime configurations.)
 
 ---
 
 ## 3. Test Results (Executed Post-Final-Edit)
-- **Frontend Production Build (`npm run build`):** **PASS** (`tsc -b && vite build`, 2,070 modules transformed, built in `15.22s`).
-- **Frontend Tests (`npm test`):** **PASS** (`4 passed, 0 failed, 0 skipped` in `frontend/src/test/App.test.tsx`, `9.23s`; mocked fetch unit tests for Login, Claims, Workstation).
-- **Backend Pytest Suite (`.\.venv\Scripts\pytest.exe -v` against `return_shield_ai_test`):** **PASS** (`13 passed, 0 failed, 0 skipped` in `6.26s`), covering auth/RBAC, claim filters, image upload & cross-claim duplicate detection, risk safeguards, policy publishing, audit hash-chain verification, and the 17-step E2E workflow including PDF generation.
+- **Frontend Production Build (`npm run build`):** **PASS** (`tsc -b && vite build`, 2,070 modules transformed, built in `19.66s`).
+- **Frontend Tests (`npm test`):** **PASS** (`4 passed, 0 failed, 0 skipped` in `frontend/src/test/App.test.tsx`, `15.97s`; mocked fetch unit tests for Login, Claims, Workstation).
+- **Backend Pytest Suite (`.\.venv\Scripts\pytest.exe -v` against `return_shield_ai_test`):** **PASS** (`17 passed, 0 failed, 0 skipped` in `36.67s`), covering auth/RBAC, claim filters, image upload & cross-claim duplicate detection, real Tesseract OCR (receipt/invoice, shipping label, product photo, rotated/blurry/blank handling, upload-to-investigation pipeline), risk safeguards, policy publishing, audit hash-chain verification, and the 17-step E2E workflow including PDF generation.
 - **Live Uvicorn + MongoDB 13-Step E2E Verification (`verify_phase3_e2e.py`):** **PASS** (`16s`), verifying live analyst login, customer/order/claim creation, evidence upload, all 7 agents executing, risk scoring, policy evaluation, analyst decision persistence, MongoDB document inspection, and SHA-256 audit log verification.
 
 ---
 
 ## 4. Known Limitations
-1. **Tesseract OCR Binary:** Not installed in the current Windows PATH; `AG-03` and Screen 6 gracefully fall back (`tesseract_unavailable_fallback`) without failing.
+1. **Tesseract OCR:** Configured with auto-discovery (`TESSERACT_CMD` env var, `PATH`, or `C:\Program Files\Tesseract-OCR\tesseract.exe`) and verified with Tesseract `v5.5.3.20260724`; falls back gracefully if deployed on a host without Tesseract installed. Also, heavily skewed/photographed non-cardinal angles (e.g. 45°) or extreme motion blur may still produce low-confidence or unreadable results (handled cleanly without crashing).
 2. **External LLM (`AG-07`):** `LLM_PROVIDER=none` by default; uses deterministic evidence-synthesizing templates unless `LLM_API_KEY` is configured.
 3. **Synthetic Dataset:** All seeded records carry `is_synthetic: true` and INR currency; synthetic holdout metrics are explicitly separated from live production accuracy.
 4. **Calibrated Probability:** Withheld (`calibrated_probability_available=False`) until reconciled post-dispute ground-truth labels accumulate.

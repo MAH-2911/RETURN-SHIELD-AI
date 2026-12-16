@@ -115,7 +115,23 @@ class ClaimAnalysisAgent(BaseSpecialistAgent):
                 "confidence": 0.78,
             })
 
-        # 4. Suspicious keywords / pattern flags
+        # 4. Cross-check pre-extracted OCR document evidence (invoices/receipts/shipping labels)
+        ev_docs = list(db["evidence"].find({"claim_id": claim_id}, {"evidence_id": 1, "analysis.ocr_metadata": 1}))
+        for ev in ev_docs:
+            meta = (ev.get("analysis") or {}).get("ocr_metadata") or {}
+            det_orders = [o.replace(" ", "").replace("_", "").replace("-", "") for o in meta.get("detected_order_ids", [])]
+            norm_ord = str(order.get("order_id", "")).upper().replace("-", "")
+            if det_orders and norm_ord and norm_ord not in det_orders:
+                raw_score += 20.0
+                findings.append({
+                    "finding_id": "FND-CA-OCR",
+                    "classification": "OBSERVED",
+                    "description": f"Evidence {ev['evidence_id']} OCR Order ID(s) {meta.get('detected_order_ids')} conflict with {order.get('order_id')}.",
+                    "source_ref": ref_id,
+                    "confidence": 0.85,
+                })
+
+        # 5. Suspicious keywords / pattern flags
         reason_cat = (claim.get("return_reason_category") or "").lower()
         if any(k in reason_cat for k in ("empty", "wrong", "missing")) and raw_score < 25:
             raw_score += 18.0

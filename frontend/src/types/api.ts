@@ -136,6 +136,20 @@ export interface EvidenceRecord {
     ocr_available: boolean
     ocr_status: string
     ocr_text: string
+    ocr_metadata?: {
+      tesseract_version?: string | null
+      ocr_quality?: string
+      ocr_word_count?: number
+      ocr_mean_confidence?: number
+      ocr_rotation_corrected_deg?: number
+      ocr_preprocessing_applied?: string[]
+      detected_document_type?: string
+      detected_order_ids?: string[]
+      detected_skus?: string[]
+      detected_amounts_inr?: number[]
+      detected_weights_grams?: number[]
+      detected_serials?: string[]
+    }
     evidentiary_disclaimer: string
   }
 }
