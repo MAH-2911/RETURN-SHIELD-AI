@@ -61,3 +61,15 @@ class RiskAssessmentOut(BaseModel):
         "Heuristic risk score only; calibrated fraud probability is withheld until sufficient verified post-dispute labels are collected."
     )
     calculated_at: datetime
+
+
+class StructuredExplanationOut(BaseModel):
+    investigation_summary: str = Field(min_length=10, max_length=2500)
+    key_findings: list[str] = Field(default_factory=list)
+    suspicious_indicators: list[str] = Field(default_factory=list)
+    supporting_evidence: list[str] = Field(default_factory=list)
+    evidence_gaps: list[str] = Field(default_factory=list)
+    risk_explanation: str = Field(min_length=5, max_length=1500)
+    recommended_action: str = Field(min_length=2, max_length=400)
+    confidence_or_uncertainty: str = Field(min_length=3, max_length=800)
+    human_review_required: bool = True

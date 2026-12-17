@@ -14,6 +14,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Menu,
   Microscope,
   PanelLeftClose,
   PanelLeftOpen,
@@ -23,11 +24,14 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Truck,
   Users,
+  X,
 } from 'lucide-react'
 import { apiFetch } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
-import { formatDateDDMMMYYYY, getInitials } from '@/utils/format'
+import { useRealtimeSync } from '@/hooks/useRealtimeSync'
+import { formatDateDDMMMYYYY, formatDateTimeIST, getInitials } from '@/utils/format'
 
 interface NavGroup {
   group: string
@@ -36,50 +40,60 @@ interface NavGroup {
     label: string
     icon: React.ComponentType<{ className?: string }>
     adminOnly?: boolean
+    supervisorOnly?: boolean
+    deliveryOnly?: boolean
+    hideForDeliveryAgent?: boolean
   }>
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
+    group: 'Field Operations',
+    items: [
+      { to: '/delivery-portal', label: 'Delivery Portal', icon: Truck, deliveryOnly: true },
+    ],
+  },
+  {
     group: 'Overview',
-    items: [{ to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard }],
+    items: [{ to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, hideForDeliveryAgent: true }],
   },
   {
     group: 'Investigations',
     items: [
-      { to: '/claims', label: 'Return Claims', icon: FileText },
-      { to: '/workstation', label: 'Workstation', icon: Microscope },
-      { to: '/fraud-network', label: 'Fraud Network', icon: Share2 },
-      { to: '/evidence-inspector', label: 'Evidence Inspector', icon: ScanEye },
+      { to: '/claims', label: 'Return Claims', icon: FileText, hideForDeliveryAgent: true },
+      { to: '/workstation', label: 'Workstation', icon: Microscope, hideForDeliveryAgent: true },
+      { to: '/fraud-network', label: 'Fraud Network', icon: Share2, hideForDeliveryAgent: true },
+      { to: '/evidence-inspector', label: 'Evidence Inspector', icon: ScanEye, hideForDeliveryAgent: true },
     ],
   },
   {
     group: 'Intelligence',
     items: [
-      { to: '/behavioral-analytics', label: 'Behavioral Analytics', icon: Activity },
-      { to: '/risk-intelligence', label: 'Risk Intelligence', icon: Gauge },
-      { to: '/simulation-lab', label: 'Simulation Lab', icon: FlaskConical },
+      { to: '/behavioral-analytics', label: 'Behavioral Analytics', icon: Activity, hideForDeliveryAgent: true },
+      { to: '/risk-intelligence', label: 'Risk Intelligence', icon: Gauge, hideForDeliveryAgent: true },
+      { to: '/simulation-lab', label: 'Simulation Lab', icon: FlaskConical, hideForDeliveryAgent: true },
     ],
   },
   {
     group: 'Management',
     items: [
-      { to: '/review-center', label: 'Review Center', icon: ClipboardCheck },
-      { to: '/reports', label: 'Reports', icon: FileBarChart2 },
-      { to: '/policies', label: 'Policy Management', icon: SlidersHorizontal },
+      { to: '/review-center', label: 'Supervisor Review', icon: ClipboardCheck, supervisorOnly: true },
+      { to: '/reports', label: 'Reports', icon: FileBarChart2, hideForDeliveryAgent: true },
+      { to: '/policies', label: 'Policy Management', icon: SlidersHorizontal, hideForDeliveryAgent: true },
     ],
   },
   {
     group: 'Administration',
     items: [
-      { to: '/audit-logs', label: 'Audit Logs', icon: History },
-      { to: '/users', label: 'User Management', icon: Users, adminOnly: true },
-      { to: '/settings', label: 'System Settings', icon: Settings },
+      { to: '/audit-logs', label: 'Audit Logs', icon: History, hideForDeliveryAgent: true },
+      { to: '/users', label: 'Employee Access Control', icon: Users, adminOnly: true },
+      { to: '/settings', label: 'System Settings', icon: Settings, hideForDeliveryAgent: true },
     ],
   },
 ]
 
 const ROUTE_TITLES: Record<string, [string, string]> = {
+  '/delivery-portal': ['Field Operations', 'Delivery Inspection Portal'],
   '/dashboard': ['Overview', 'Risk Intelligence Dashboard'],
   '/claims': ['Investigations', 'Return Claims'],
   '/workstation': ['Investigations', 'AI Investigation Workstation'],
@@ -88,11 +102,11 @@ const ROUTE_TITLES: Record<string, [string, string]> = {
   '/behavioral-analytics': ['Intelligence', 'Behavioral Analytics'],
   '/risk-intelligence': ['Intelligence', 'Risk Intelligence'],
   '/simulation-lab': ['Intelligence', 'Fraud Simulation Lab'],
-  '/review-center': ['Management', 'Analyst Review Center'],
+  '/review-center': ['Management', 'Supervisor Review Center'],
   '/reports': ['Management', 'Investigation Reports'],
   '/policies': ['Management', 'Policy Management'],
   '/audit-logs': ['Administration', 'Audit Logs'],
-  '/users': ['Administration', 'User Management'],
+  '/users': ['Administration', 'Employee Access Control'],
   '/settings': ['Administration', 'System Settings'],
 }
 
@@ -103,9 +117,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient()
 
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [globalSearch, setGlobalSearch] = useState('')
+  const { lastSyncedAt, connectionState, syncNow } = useRealtimeSync()
 
   const basePath = '/' + (location.pathname.split('/')[1] || 'dashboard')
   const [sectionName, pageTitle] = ROUTE_TITLES[basePath] || ['Platform', 'Return Shield AI']
@@ -130,89 +146,140 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex bg-background text-text-primary">
-      {/* Persistent 240px Charcoal Sidebar */}
+      {mobileOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-30 bg-sidebar/50 md:hidden"
+        />
+      )}
+
+      {/* Persistent Charcoal Sidebar with Fixed Header/Footer & Scrollable Nav */}
       <aside
+        data-testid="app-sidebar"
         className={`${
           collapsed ? 'w-16' : 'w-60'
-        } shrink-0 min-h-screen bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col justify-between transition-all duration-state-change`}
+        } fixed inset-y-0 left-0 z-40 h-screen md:sticky md:top-0 shrink-0 bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col overflow-hidden transition-all duration-state-change ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
       >
-        <div className="flex flex-col">
-          <div className="h-14 px-gutter-lg border-b border-sidebar-border flex items-center justify-between">
-            <Link to="/dashboard" className="flex items-center gap-gutter-sm min-w-0">
-              <div className="w-7 h-7 rounded-xs bg-primary text-on-primary flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              {!collapsed && (
-                <span className="font-title text-title-sm text-on-sidebar truncate">
-                  Return Shield AI
-                </span>
-              )}
-            </Link>
+        <div
+          data-testid="sidebar-header-fixed"
+          className="h-14 shrink-0 px-gutter-lg border-b border-sidebar-border flex items-center justify-between"
+        >
+          <Link to="/dashboard" className="flex items-center gap-gutter-sm min-w-0">
+            <div className="w-7 h-7 rounded-xs bg-primary text-on-primary flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            {!collapsed && (
+              <span className="font-title text-title-sm text-on-sidebar truncate">
+                Return Shield AI
+              </span>
+            )}
+          </Link>
+          <div className="flex items-center gap-gutter-xs">
             <button
               type="button"
               onClick={() => setCollapsed((c) => !c)}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="p-gutter-xs rounded-xs text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"
+              className="hidden md:inline-flex p-gutter-xs rounded-xs text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"
             >
               {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close sidebar"
+              className="md:hidden p-gutter-xs rounded-xs text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-
-          <nav className="p-gutter-md flex flex-col gap-gutter-lg" aria-label="Main navigation">
-            {NAV_GROUPS.map((grp) => {
-              const visibleItems = grp.items.filter(
-                (item) => !item.adminOnly || user?.role === 'System Administrator'
-              )
-              if (visibleItems.length === 0) return null
-              return (
-                <div key={grp.group} className="flex flex-col gap-gutter-xs">
-                  {!collapsed && (
-                    <span className="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">
-                      {grp.group}
-                    </span>
-                  )}
-                  {visibleItems.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        title={item.label}
-                        className={({ isActive }) =>
-                          `flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm transition-colors duration-state-change ${
-                            isActive
-                              ? 'bg-sidebar-muted text-on-sidebar'
-                              : 'text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar'
-                          }`
-                        }
-                      >
-                        <Icon className="w-4 h-4 shrink-0" />
-                        {!collapsed && (
-                          <span className="font-label text-label-lg truncate">{item.label}</span>
-                        )}
-                      </NavLink>
-                    )
-                  })}
-                </div>
-              )
-            })}
-          </nav>
         </div>
 
-        <div className="p-gutter-md border-t border-sidebar-border flex items-center gap-gutter-md">
-          <div className="w-8 h-8 rounded-full bg-sidebar-muted text-on-sidebar flex items-center justify-center shrink-0">
-            <span className="font-label text-label-sm">{getInitials(user?.full_name)}</span>
-          </div>
-          {!collapsed && (
-            <div className="flex flex-col min-w-0">
-              <span className="font-label text-label-md text-on-sidebar truncate">
-                {user?.full_name || 'Analyst'}
-              </span>
-              <span className="font-body text-body-sm text-on-sidebar-muted truncate">
-                {user?.role || 'Fraud Operations'}
-              </span>
+        <nav
+          data-testid="sidebar-nav-scroll"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain sidebar-scroll p-gutter-md flex flex-col gap-gutter-lg"
+          aria-label="Main navigation"
+        >
+          {NAV_GROUPS.map((grp) => {
+            const visibleItems = grp.items.filter((item) => {
+              const r = user?.role
+              if (item.deliveryOnly) return r === 'Delivery Agent'
+              if (item.hideForDeliveryAgent && r === 'Delivery Agent') return false
+              if (item.adminOnly) return r === 'admin'
+              if (item.supervisorOnly) return r === 'Investigation Supervisor'
+              return true
+            })
+            if (visibleItems.length === 0) return null
+            return (
+              <div key={grp.group} className="flex flex-col gap-gutter-xs">
+                {!collapsed && (
+                  <span className="px-gutter-sm font-label text-label-sm text-on-sidebar-muted uppercase">
+                    {grp.group}
+                  </span>
+                )}
+                {visibleItems.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      title={item.label}
+                      onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-gutter-md px-gutter-sm py-gutter-sm rounded-sm transition-colors duration-state-change ${
+                          isActive
+                            ? 'bg-sidebar-muted text-on-sidebar'
+                            : 'text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar'
+                        }`
+                      }
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {!collapsed && (
+                        <span className="font-label text-label-lg truncate">{item.label}</span>
+                      )}
+                    </NavLink>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </nav>
+
+        <div
+          data-testid="sidebar-profile-footer"
+          className={`shrink-0 p-gutter-md border-t border-sidebar-border flex items-center ${
+            collapsed ? 'flex-col gap-gutter-sm' : 'justify-between gap-gutter-sm'
+          }`}
+        >
+          <div className="flex items-center gap-gutter-md min-w-0">
+            <div className="w-8 h-8 rounded-full bg-sidebar-muted text-on-sidebar flex items-center justify-center shrink-0">
+              <span className="font-label text-label-sm">{getInitials(user?.full_name)}</span>
             </div>
-          )}
+            {!collapsed && (
+              <div className="flex flex-col min-w-0">
+                <span className="font-label text-label-md text-on-sidebar truncate">
+                  {user?.full_name || 'Analyst'}
+                </span>
+                <span className="font-body text-body-sm text-on-sidebar-muted truncate">
+                  {user?.role === 'admin' ? 'Admin' : user?.role || 'Fraud Operations'}
+                </span>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            title="Sign Out"
+            aria-label="Sidebar Sign Out"
+            onClick={async () => {
+              await logout()
+              navigate('/login')
+            }}
+            className="p-gutter-xs rounded-xs text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </aside>
 
@@ -220,11 +287,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Navigation Bar */}
         <header className="topbar-no-print h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm">
-            <span className="font-body text-body-sm text-text-secondary">{sectionName}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-text-secondary" />
-            <span className="font-title text-title-sm text-text-primary">{pageTitle}</span>
-          </nav>
+          <div className="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="md:hidden p-gutter-xs rounded-sm text-text-secondary hover:bg-surface-secondary hover:text-text-primary"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm">
+              <span className="font-body text-body-sm text-text-secondary">{sectionName}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-text-secondary" />
+              <span className="font-title text-title-sm text-text-primary">{pageTitle}</span>
+            </nav>
+          </div>
 
           <div className="flex items-center gap-gutter-md">
             <form onSubmit={handleGlobalSearch} className="relative w-64 hidden md:block">
@@ -237,6 +314,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="w-full pl-9 pr-gutter-md py-gutter-xs rounded-sm border-border bg-background text-body-sm text-text-primary placeholder:text-text-secondary focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </form>
+
+            <div
+              data-testid="live-sync-indicator"
+              className="hidden sm:flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-xs bg-surface-secondary border border-border text-label-sm font-label"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  connectionState === 'offline'
+                    ? 'bg-risk-critical'
+                    : connectionState === 'live'
+                      ? 'bg-risk-low'
+                      : 'bg-primary'
+                }`}
+              />
+              <span className="text-text-primary">
+                {connectionState === 'offline' ? 'Offline · Reconnecting' : connectionState === 'live' ? 'Live Sync' : 'Auto Sync'}
+              </span>
+              <span className="text-text-secondary font-mono text-mono-sm tabular-nums hidden xl:inline">
+                {formatDateTimeIST(lastSyncedAt)}
+              </span>
+              <button
+                type="button"
+                aria-label="Sync now"
+                onClick={() => syncNow()}
+                className="text-primary hover:underline ml-1"
+              >
+                Refresh
+              </button>
+            </div>
 
             <span className="font-body text-body-sm text-text-secondary tabular-nums hidden lg:inline">
               {formatDateDDMMMYYYY(new Date().toISOString())}
@@ -299,6 +405,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="inline-flex items-center gap-gutter-xs text-label-md font-label text-text-primary hover:text-primary"
               >
                 <span>{user?.full_name || 'User'}</span>
+                {user?.role === 'admin' && (
+                  <span
+                    data-testid="admin-role-badge"
+                    className="px-1.5 py-0.5 rounded-xs bg-primary/10 text-primary border border-primary/20 text-label-sm font-label uppercase"
+                  >
+                    Admin
+                  </span>
+                )}
                 <ChevronDown className="w-3.5 h-3.5 text-text-secondary" />
               </button>
               {userMenuOpen && (
@@ -306,7 +420,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="px-gutter-md py-gutter-sm border-b border-border">
                     <div className="text-label-md font-label text-text-primary">{user?.full_name}</div>
                     <div className="text-body-sm text-text-secondary truncate">{user?.email}</div>
-                    <div className="text-label-sm text-primary mt-0.5">{user?.role}</div>
+                    <div className="text-label-sm text-primary mt-0.5">
+                      {user?.role === 'admin' ? 'Admin' : user?.role}
+                    </div>
                   </div>
                   <button
                     type="button"

@@ -1,20 +1,27 @@
 from datetime import datetime
 from typing import Any, Literal
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 ClaimStatus = Literal[
-    "Queued for Agent Scoring",
-    "In Investigation",
-    "Pending Analyst Review",
-    "Awaiting Evidence",
-    "Escalated to Supervisor",
-    "Approved Legitimate",
-    "Confirmed Fraud",
-    "Closed Inconclusive",
+    "NEW",
+    "DELIVERY_AGENT_ASSIGNED",
+    "INVESTIGATION_IN_PROGRESS",
+    "INVESTIGATION_COMPLETED",
+    "FORWARDED_TO_SUPERVISOR",
+    "AWAITING_DELIVERY_AGENT_FEEDBACK",
+    "READY_FOR_SUPERVISOR_REVIEW",
+    "ADDITIONAL_INVESTIGATION_REQUIRED",
+    "ACCEPTED",
+    "REJECTED",
 ]
 
 RiskCategory = Literal["Low", "Medium", "High", "Critical"]
+
+SupervisorDecisionAction = Literal[
+    "ACCEPTED",
+    "REJECTED",
+]
 
 AnalystDecisionType = Literal[
     "Request Additional Evidence",
@@ -38,6 +45,17 @@ class CustomerCreate(BaseModel):
     device_ids: list[str] = Field(default_factory=list)
     ip_addresses: list[str] = Field(default_factory=list)
     is_synthetic: bool = False
+
+
+class CustomerUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    phone_masked: str | None = Field(default=None, max_length=24)
+    city: str | None = Field(default=None, min_length=2, max_length=80)
+    pin_code: str | None = Field(default=None, min_length=5, max_length=12)
+    address_line: str | None = Field(default=None, min_length=4, max_length=200)
+    upi_verified: bool | None = None
+    device_ids: list[str] | None = None
+    ip_addresses: list[str] | None = None
 
 
 class ProductCreate(BaseModel):
@@ -68,7 +86,18 @@ class OrderCreate(BaseModel):
     is_synthetic: bool = False
 
 
+class OrderUpdate(BaseModel):
+    quantity: int | None = Field(default=None, ge=1, le=20)
+    order_value_inr: float | None = Field(default=None, gt=0)
+    payment_method: Literal["UPI", "Card (Tokenized)", "NetBanking", "COD"] | None = None
+    delivered_at: datetime | None = None
+    outbound_weight_grams: float | None = Field(default=None, gt=0)
+    shipping_city: str | None = None
+    shipping_pin: str | None = None
+
+
 class ReturnClaimCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     claim_id: str | None = Field(default=None, pattern=r"^CLM-\d{4,6}$")
     customer_id: str
     order_id: str
@@ -81,10 +110,72 @@ class ReturnClaimCreate(BaseModel):
 
 
 class ReturnClaimUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     return_reason_text: str | None = Field(default=None, min_length=5, max_length=1000)
     courier_inbound_weight_grams: float | None = Field(default=None, ge=0)
     assigned_analyst: str | None = None
-    status: ClaimStatus | None = None
+    investigation_note: str | None = Field(default=None, min_length=2, max_length=2000)
+
+
+class AnalystNoteCreate(BaseModel):
+    note: str = Field(min_length=3, max_length=2000)
+
+
+class ForwardToSupervisorRequest(BaseModel):
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class AdminReassignDeliveryAgentRequest(BaseModel):
+    delivery_agent_id: str | None = None
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class DeliveryAgentFeedbackCreate(BaseModel):
+    inspection_status: Literal[
+        "Parcel Inspected",
+        "Damaged Packaging Observed",
+        "Item Condition Verified",
+        "Mismatch / Missing Suspected",
+        "Follow-Up Info Provided",
+    ]
+    product_condition: Literal[
+        "Intact / Unused",
+        "Used / Worn",
+        "Physically Damaged",
+        "Wrong Item Inside",
+        "Missing Parts / Empty",
+    ]
+    packaging_condition: Literal[
+        "Factory Sealed",
+        "Opened / Resealed",
+        "Torn / Crushed",
+        "Tampered Label",
+    ]
+    tampering_or_usage_flag: Literal[
+        "None",
+        "Used Product",
+        "Damaged",
+        "Missing Item",
+        "Tampered Seal",
+    ] = "None"
+    observations: str = Field(min_length=5, max_length=2000)
+    evidence_ids: list[str] = Field(min_length=1, max_length=10)
+    remarks: str | None = Field(default=None, max_length=1000)
+
+
+class SupervisorDecisionRequest(BaseModel):
+    decision: SupervisorDecisionAction
+    justification: str = Field(min_length=5, max_length=2000)
+    ground_truth_label: Literal[
+        "Confirmed Fraud",
+        "Legitimate Return",
+        "Inconclusive",
+        "Pending",
+    ] | None = None
+
+
+class SupervisorRequestClarification(BaseModel):
+    reason: str = Field(min_length=5, max_length=2000)
 
 
 class AnalystDecisionCreate(BaseModel):
@@ -157,10 +248,10 @@ class EvidenceNoteUpdate(BaseModel):
 
 
 class SystemSettingsUpdate(BaseModel):
-    llm_provider: Literal["none", "openai", "openrouter"] = "none"
-    llm_model: str = ""
+    llm_provider: Literal["none", "gemini", "openai", "openrouter"] | None = None
+    llm_model: str | None = None
     high_risk_min: int | None = Field(default=None, ge=40, le=79)
     critical_risk_min: int | None = Field(default=None, ge=70, le=95)
     rate_limit_rpm: int | None = Field(default=None, ge=30, le=2000)
-    enable_ocr: bool = True
-    enable_isolation_forest: bool = True
+    enable_ocr: bool | None = None
+    enable_isolation_forest: bool | None = None

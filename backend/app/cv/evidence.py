@@ -1,4 +1,5 @@
 import hashlib
+import io
 import logging
 import re
 import shutil
@@ -7,12 +8,56 @@ from typing import Any
 import cv2
 import imagehash
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps, ExifTags
+from PIL import Image, ImageDraw, ImageOps, ExifTags, UnidentifiedImageError
 import pytesseract
 from pytesseract import Output
 from app.core.config import get_settings
 
 logger = logging.getLogger("return_shield_ai.cv")
+
+SUPPORTED_IMAGE_FORMATS: dict[str, str] = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "WEBP": "image/webp",
+    "BMP": "image/bmp",
+}
+
+
+def validate_and_inspect_image_bytes(raw: bytes, max_upload_mb: int = 10) -> tuple[str, str, int, int]:
+    """
+    Validate raw uploaded bytes by inspecting actual binary image structure via Pillow
+    rather than trusting filename extensions or client-supplied Content-Type headers.
+    Returns (format_name, canonical_mime, width, height) or raises ValueError/OverflowError.
+    """
+    if not raw:
+        raise ValueError("Uploaded image file is empty.")
+    max_bytes = max(1, int(max_upload_mb)) * 1024 * 1024
+    if len(raw) > max_bytes:
+        raise OverflowError(f"File exceeds maximum size of {max_upload_mb} MB.")
+
+    try:
+        with Image.open(io.BytesIO(raw)) as probe:
+            fmt = (probe.format or "").upper()
+            probe.verify()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError(f"Uploaded file is not a valid or readable image ({type(exc).__name__}).") from exc
+
+    if fmt not in SUPPORTED_IMAGE_FORMATS:
+        raise ValueError(
+            f"Unsupported actual image format '{fmt or 'unknown'}'. Allowed: PNG, JPEG, WEBP, BMP."
+        )
+
+    try:
+        with Image.open(io.BytesIO(raw)) as full_img:
+            full_img.load()
+            width, height = full_img.size
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError(f"Uploaded image appears corrupted or truncated ({type(exc).__name__}).") from exc
+
+    if width <= 0 or height <= 0:
+        raise ValueError("Uploaded image has invalid zero dimensions.")
+
+    return fmt, SUPPORTED_IMAGE_FORMATS[fmt], int(width), int(height)
 
 DEFAULT_WINDOWS_TESSERACT_PATHS = [
     r"C:\Program Files\Tesseract-OCR\tesseract.exe",
@@ -123,6 +168,21 @@ def _run_tesseract_candidate(img_arr: np.ndarray) -> tuple[str, float, int]:
         joined_text = " ".join(words)
     mean_conf = round(sum(confs) / len(confs), 1) if confs else 0.0
     return joined_text, mean_conf, len(words)
+
+
+def _rotate_bound_white(img_arr: np.ndarray, angle_deg: float) -> np.ndarray:
+    """Rotate image around its center without clipping corners, padding background with white."""
+    h, w = img_arr.shape[:2]
+    cx, cy = w / 2.0, h / 2.0
+    mat = cv2.getRotationMatrix2D((cx, cy), angle_deg, 1.0)
+    cos = abs(mat[0, 0])
+    sin = abs(mat[0, 1])
+    new_w = int((h * sin) + (w * cos))
+    new_h = int((h * cos) + (w * sin))
+    mat[0, 2] += (new_w / 2.0) - cx
+    mat[1, 2] += (new_h / 2.0) - cy
+    border_val = 255 if len(img_arr.shape) == 2 else (255, 255, 255)
+    return cv2.warpAffine(img_arr, mat, (new_w, new_h), flags=cv2.INTER_CUBIC, borderValue=border_val)
 
 
 def _alnum_count(text: str) -> int:
@@ -252,6 +312,24 @@ def _run_ocr_pipeline(file_path: Path, cv_img: np.ndarray | None, evidence_categ
                 ):
                     best_text, best_conf, best_words = cand_text, cand_conf, cand_words
                     best_rot = deg
+
+        # If text is still sparse or low-confidence, test bounded non-cardinal deskew angles (e.g. tilted smartphone photos)
+        if _alnum_count(best_text) < 20 or best_conf < 65.0:
+            best_quality = best_conf * min(40, _alnum_count(best_text))
+            for skew_deg in (-45, 45, -30, 30, -15, 15):
+                deskewed = _rotate_bound_white(preprocessed, float(skew_deg))
+                cand_text, cand_conf, cand_words = _run_tesseract_candidate(deskewed)
+                cand_quality = cand_conf * min(40, _alnum_count(cand_text))
+                if _alnum_count(cand_text) >= 6 and (
+                    cand_quality > best_quality * 1.15
+                    or _alnum_count(cand_text) > _alnum_count(best_text) + 6
+                    or cand_conf > best_conf + 15.0
+                ):
+                    best_text, best_conf, best_words = cand_text, cand_conf, cand_words
+                    best_quality = cand_quality
+                    best_rot = skew_deg
+                    if "non_cardinal_deskew" not in prep_steps:
+                        prep_steps.append("non_cardinal_deskew")
 
         # Also check unthresholded grayscale at best rotation if binary threshold dropped thin text
         if _alnum_count(best_text) < 6:

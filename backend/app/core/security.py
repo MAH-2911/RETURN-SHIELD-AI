@@ -32,3 +32,13 @@ def create_access_token(data: dict[str, Any], expires_minutes: int | None = None
 def decode_access_token(token: str) -> dict[str, Any]:
     settings = get_settings()
     return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+
+
+def resolve_access_status(user: dict[str, Any]) -> str:
+    """Safely derive 'allowed' or 'denied' even for legacy user records without access_status."""
+    raw = user.get("access_status")
+    if not user.get("is_active", True):
+        return "denied"
+    if raw in ("allowed", "denied"):
+        return raw
+    return "allowed"

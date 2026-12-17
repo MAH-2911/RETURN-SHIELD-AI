@@ -166,6 +166,16 @@ export function LoginPage() {
                 >
                   Supervisor
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('delivery.pune01@returnshield.in')
+                    setPassword('Delivery@1234')
+                  }}
+                  className="px-gutter-sm py-0.5 rounded-xs bg-surface border border-border text-label-sm hover:bg-surface-hover"
+                >
+                  Delivery Agent
+                </button>
               </div>
             </div>
 

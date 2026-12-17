@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Download, Printer } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, CheckCircle2, Clock, Download, Mail, Printer, RefreshCw, Send, UserX } from 'lucide-react'
 import { apiDownloadBlob, apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel, RiskBadge } from '@/components/RiskBadge'
+import { useAuth } from '@/context/AuthContext'
+import { invalidateAllWorkflowQueries } from '@/hooks/useRealtimeSync'
 import { formatDateTimeIST, formatINR } from '@/utils/format'
-import type { AgentExecution, ReturnClaim, RiskAssessment } from '@/types/api'
+import type { AgentExecution, EmailDeliveryStatus, EmailDeliverySummary, ReturnClaim, RiskAssessment } from '@/types/api'
 
 interface ReportResponse {
   report_id: string
@@ -18,13 +20,50 @@ interface ReportResponse {
   agent_executions: AgentExecution[]
   analyst_decisions: Array<{ decision: string; analyst_name: string; notes: string; decided_at: string }>
   audit_trail: Array<{ sequence: number; event_type: string; actor_email: string; digest_short: string; timestamp_iso: string }>
+  email_delivery?: EmailDeliverySummary | null
   disclaimer: string
 }
 
+const DELIVERY_STATUS_META: Record<
+  EmailDeliveryStatus,
+  { label: string; badgeClass: string; Icon: typeof CheckCircle2 }
+> = {
+  sent: {
+    label: 'Email Sent',
+    badgeClass: 'bg-risk-low-bg text-risk-low-text border border-border',
+    Icon: CheckCircle2,
+  },
+  pending: {
+    label: 'Email Pending',
+    badgeClass: 'bg-risk-medium-bg text-risk-medium-text border border-border',
+    Icon: Clock,
+  },
+  failed: {
+    label: 'Email Failed',
+    badgeClass: 'bg-risk-critical-bg text-risk-critical-text border border-border',
+    Icon: AlertTriangle,
+  },
+  recipient_not_assigned: {
+    label: 'Recipient Not Assigned',
+    badgeClass: 'bg-surface-secondary text-text-secondary border border-border',
+    Icon: UserX,
+  },
+}
+
+const SUPERVISOR_OR_ADMIN_ROLES = new Set([
+  'admin',
+  'System Administrator',
+  'Investigation Supervisor',
+])
+
 export function ReportsPage() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedClaim = searchParams.get('claim') || 'CLM-2085'
   const [downloading, setDownloading] = useState(false)
+  const [actionBanner, setActionBanner] = useState<string | null>(null)
+  const canManageDeliveryEmail = Boolean(user && SUPERVISOR_OR_ADMIN_ROLES.has(user.role))
 
   const { data: claimsData } = useQuery({
     queryKey: ['claims-report-select'],
@@ -34,6 +73,53 @@ export function ReportsPage() {
   const { data: report, isLoading, error } = useQuery({
     queryKey: ['report', selectedClaim],
     queryFn: () => apiFetch<ReportResponse>(`/reports/${selectedClaim}`),
+    refetchInterval: 15000,
+  })
+
+  const finalizeMutation = useMutation({
+    mutationFn: () => apiFetch<ReportResponse>(`/reports/${selectedClaim}/generate`, { method: 'POST' }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['report', selectedClaim], updated)
+      invalidateAllWorkflowQueries(queryClient, selectedClaim)
+      setActionBanner(
+        `Internal investigation report ${updated.report_id} generated and persisted to Audit Trail. Forward via Workstation for Supervisor review.`
+      )
+    },
+    onError: (err) => setActionBanner(err instanceof Error ? err.message : 'Report generation failed'),
+  })
+
+  const resendMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ email_delivery: EmailDeliverySummary }>(`/reports/${selectedClaim}/resend-email`, {
+        method: 'POST',
+      }),
+    onSuccess: (res) => {
+      invalidateAllWorkflowQueries(queryClient, selectedClaim)
+      const st = res.email_delivery?.status
+      setActionBanner(
+        st === 'sent'
+          ? 'Delivery-agent PDF report re-sent successfully via SMTP.'
+          : res.email_delivery?.error_message || `Resend status: ${st}`
+      )
+    },
+    onError: (err) => setActionBanner(err instanceof Error ? err.message : 'Resend failed'),
+  })
+
+  const retryAssignmentEmailMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ delivery: EmailDeliverySummary }>(`/claims/${selectedClaim}/retry-assignment-notification`, {
+        method: 'POST',
+      }),
+    onSuccess: (res) => {
+      invalidateAllWorkflowQueries(queryClient, selectedClaim)
+      const st = res.delivery?.status
+      setActionBanner(
+        st === 'sent'
+          ? 'Initial assignment notification email sent successfully.'
+          : res.delivery?.error_message || `Assignment notification status: ${st}`
+      )
+    },
+    onError: (err) => setActionBanner(err instanceof Error ? err.message : 'Assignment email retry failed'),
   })
 
   const handleDownloadPdf = async () => {
@@ -46,10 +132,17 @@ export function ReportsPage() {
       a.download = `RPT-${selectedClaim.replace('CLM-', '')}.pdf`
       a.click()
       URL.revokeObjectURL(url)
+      queryClient.invalidateQueries({ queryKey: ['report', selectedClaim] })
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
     } finally {
       setDownloading(false)
     }
   }
+
+  const delivery = report?.email_delivery
+  const deliveryStatus: EmailDeliveryStatus = delivery?.status || 'pending'
+  const statusMeta = DELIVERY_STATUS_META[deliveryStatus]
+  const StatusIcon = statusMeta.Icon
 
   return (
     <>
@@ -59,7 +152,7 @@ export function ReportsPage() {
             Investigation Case Report {report ? `· ${report.report_id}` : ''}
           </h1>
           <p className="font-body text-body-md text-text-secondary">
-            Print-structured dossier compiling claim facts, all 7 specialist agent findings, analyst determinations, and audit hashes.
+            Print-structured dossier compiling claim facts, all 7 specialist agent findings, analyst determinations, and automated delivery-agent dispatch.
           </p>
         </div>
 
@@ -67,7 +160,10 @@ export function ReportsPage() {
           <select
             aria-label="Select case report"
             value={selectedClaim}
-            onChange={(e) => setSearchParams({ claim: e.target.value })}
+            onChange={(e) => {
+              setActionBanner(null)
+              setSearchParams({ claim: e.target.value })
+            }}
             className="rounded-sm border-border bg-surface text-body-md py-gutter-xs px-gutter-md"
           >
             {(claimsData?.items || []).map((c) => (
@@ -88,6 +184,16 @@ export function ReportsPage() {
 
           <button
             type="button"
+            disabled={finalizeMutation.isPending || !report}
+            onClick={() => finalizeMutation.mutate()}
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary disabled:opacity-60"
+          >
+            <Send className="w-4 h-4 text-primary" />
+            <span>{finalizeMutation.isPending ? 'Generating Report...' : 'Generate Investigation Report'}</span>
+          </button>
+
+          <button
+            type="button"
             disabled={downloading || !report}
             onClick={handleDownloadPdf}
             className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover disabled:opacity-60"
@@ -98,12 +204,120 @@ export function ReportsPage() {
         </div>
       </div>
 
+      {actionBanner && (
+        <div className="no-print p-gutter-sm rounded-sm bg-surface-secondary border border-border text-body-sm text-text-primary">
+          {actionBanner}
+        </div>
+      )}
+
       {isLoading ? (
         <LoadingPanel label="Generating investigation dossier..." />
       ) : error || !report ? (
         <ErrorBanner message={error instanceof Error ? error.message : 'Failed to load report'} />
       ) : (
-        <article className="bg-surface border border-border rounded p-section flex flex-col gap-gutter-xl max-w-4xl">
+        <>
+          <section
+            data-testid="email-delivery-card"
+            className="no-print bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md max-w-4xl"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div className="flex items-center gap-gutter-sm">
+                <Mail className="w-4 h-4 text-primary" />
+                <h2 className="font-title text-title-md text-text-primary">Delivery Agent PDF Dispatch</h2>
+                <span
+                  data-testid="email-delivery-status-badge"
+                  className={`inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-xs text-label-sm font-label ${statusMeta.badgeClass}`}
+                >
+                  <StatusIcon className="w-3.5 h-3.5" />
+                  <span>{statusMeta.label}</span>
+                </span>
+              </div>
+
+              {canManageDeliveryEmail && (
+                <button
+                  type="button"
+                  disabled={resendMutation.isPending || !delivery?.recipient_agent_id}
+                  onClick={() => resendMutation.mutate()}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-label-md font-label text-text-primary hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${resendMutation.isPending ? 'animate-spin' : ''}`} />
+                  <span>{resendMutation.isPending ? 'Resending...' : 'Resend Email'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md text-body-sm">
+              <div>
+                <div className="text-label-sm font-label text-text-secondary uppercase">Assigned Delivery Agent</div>
+                <div className="text-text-primary font-medium mt-0.5">
+                  {delivery?.recipient_name
+                    ? `${delivery.recipient_name} (${delivery.recipient_agent_id})`
+                    : 'Not Assigned'}
+                </div>
+                {canManageDeliveryEmail && delivery?.recipient_email && (
+                  <div className="font-mono text-mono-sm text-text-secondary">{delivery.recipient_email}</div>
+                )}
+              </div>
+
+              <div>
+                <div className="text-label-sm font-label text-text-secondary uppercase">Last Successful Delivery</div>
+                <div className="text-text-primary tabular-nums mt-0.5">
+                  {delivery?.sent_at ? formatDateTimeIST(delivery.sent_at) : 'Not delivered yet'}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-label-sm font-label text-text-secondary uppercase">Report Version &amp; Scope</div>
+                <div className="font-mono text-mono-sm text-text-secondary mt-0.5">
+                  {delivery?.current_report_version || delivery?.report_version || report.report_id} · Operational Copy Only
+                  {typeof delivery?.attempt_count === 'number' && delivery.attempt_count > 0
+                    ? ` · Attempts: ${delivery.attempt_count}`
+                    : ''}
+                </div>
+              </div>
+            </div>
+
+            {delivery?.assignment_notification && (
+              <div className="p-gutter-sm rounded-xs bg-surface-secondary border border-border flex flex-wrap items-center justify-between gap-gutter-sm text-body-sm">
+                <div>
+                  <span className="font-medium text-text-primary">Initial Assignment Email:</span>{' '}
+                  <span className="font-mono uppercase">{delivery.assignment_notification.status}</span>
+                  {typeof delivery.assignment_notification.attempt_count === 'number' &&
+                    delivery.assignment_notification.attempt_count > 0 && (
+                      <span className="font-mono text-mono-sm text-text-secondary ml-2">
+                        · Attempts: {delivery.assignment_notification.attempt_count}
+                      </span>
+                    )}
+                  {delivery.assignment_notification.sent_at && (
+                    <span className="text-text-secondary ml-2">
+                      ({formatDateTimeIST(delivery.assignment_notification.sent_at)})
+                    </span>
+                  )}
+                  {delivery.assignment_notification.error_message && (
+                    <div className="text-risk-critical-text mt-0.5">{delivery.assignment_notification.error_message}</div>
+                  )}
+                </div>
+                {canManageDeliveryEmail && delivery.assignment_notification.status !== 'sent' && (
+                  <button
+                    type="button"
+                    disabled={retryAssignmentEmailMutation.isPending}
+                    onClick={() => retryAssignmentEmailMutation.mutate()}
+                    className="px-gutter-sm py-0.5 rounded-xs border border-border bg-surface hover:bg-surface-hover text-label-sm font-label"
+                  >
+                    {retryAssignmentEmailMutation.isPending ? 'Retrying...' : 'Retry Assignment Email'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {delivery?.error_message && (
+              <p className="text-body-sm text-risk-critical-text bg-risk-critical-bg border border-border rounded-xs px-gutter-md py-gutter-xs">
+                {delivery.error_message}
+              </p>
+            )}
+          </section>
+
+          <article className="bg-surface border border-border rounded p-section flex flex-col gap-gutter-xl max-w-4xl">
           <header className="border-b border-border pb-gutter-lg flex flex-wrap items-start justify-between gap-gutter-md">
             <div>
               <span className="font-label text-label-sm text-text-secondary uppercase">
@@ -198,6 +412,7 @@ export function ReportsPage() {
             <p className="text-body-sm text-text-secondary italic mt-gutter-sm">{report.disclaimer}</p>
           </section>
         </article>
+        </>
       )}
     </>
   )

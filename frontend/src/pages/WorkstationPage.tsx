@@ -2,22 +2,27 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowUpRight,
-  Camera,
-  Check,
   ChevronRight,
   FileText,
-  MinusCircle,
   Play,
   ScanEye,
-  Search,
+  Send,
   Share2,
-  ShieldX,
 } from 'lucide-react'
-import { apiFetch, getApiBase } from '@/api/client'
+import { apiFetch } from '@/api/client'
+import { AuthImage } from '@/components/AuthImage'
 import { ErrorBanner, LoadingPanel, RiskBadge, StatusBadge } from '@/components/RiskBadge'
+import { useAuth } from '@/context/AuthContext'
+import { invalidateAllWorkflowQueries } from '@/hooks/useRealtimeSync'
 import { formatDateDDMMMYYYY, formatDateTimeIST, formatINR } from '@/utils/format'
-import type { AgentExecution, EvidenceRecord, ReturnClaim, RiskAssessment } from '@/types/api'
+import type {
+  AgentExecution,
+  DeliveryFeedbackItem,
+  EvidenceRecord,
+  ReturnClaim,
+  RiskAssessment,
+  SupervisorDecisionItem,
+} from '@/types/api'
 
 interface ClaimDetailResponse {
   claim: ReturnClaim
@@ -38,10 +43,27 @@ interface ClaimDetailResponse {
   prior_claims: ReturnClaim[]
   order: { order_id: string; sku: string; order_value_inr: number; delivered_at: string; payment_method: string } | null
   product: { sku: string; name: string; category: string } | null
+  delivery_agent?: { user_code: string; full_name: string; email?: string; email_verified?: boolean; eligible?: boolean } | null
+  delivery_feedback?: DeliveryFeedbackItem[]
   evidence: EvidenceRecord[]
   investigation: {
     investigation_id: string
     summary: string
+    explanation_source?: string
+    llm_provider?: string
+    llm_model?: string
+    llm_error?: string | null
+    structured_explanation?: {
+      investigation_summary: string
+      key_findings: string[]
+      suspicious_indicators: string[]
+      supporting_evidence: string[]
+      evidence_gaps: string[]
+      risk_explanation: string
+      recommended_action: string
+      confidence_or_uncertainty: string
+      human_review_required: boolean
+    } | null
     timeline: Array<{ step: number; event: string; timestamp: string }>
     policy_evaluation?: {
       policy_version: string
@@ -52,23 +74,21 @@ interface ClaimDetailResponse {
   } | null
   agent_executions: AgentExecution[]
   risk_assessment: RiskAssessment | null
-  decisions: Array<{
-    decision_id: string
-    decision: string
-    notes: string
-    analyst_name: string
-    decided_at: string
-  }>
+  decisions: SupervisorDecisionItem[]
 }
 
 export function WorkstationPage() {
+  const { user } = useAuth()
   const { claimId: routeClaimId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const activeClaimId = routeClaimId || 'CLM-2085'
+  const isSupervisor = user?.role === 'Investigation Supervisor'
+  const isAdmin = user?.role === 'admin' || user?.role === 'System Administrator'
 
   const [notes, setNotes] = useState('')
-  const [decisionMessage, setDecisionMessage] = useState<string | null>(null)
+  const [workflowMsg, setWorkflowMsg] = useState<string | null>(null)
+  const [workflowErr, setWorkflowErr] = useState<string | null>(null)
   const [invStatusMsg, setInvStatusMsg] = useState<string | null>(null)
   const [editingClaim, setEditingClaim] = useState(false)
   const [editWeight, setEditWeight] = useState('')
@@ -78,41 +98,66 @@ export function WorkstationPage() {
   const { data: claimList } = useQuery({
     queryKey: ['claims-selector'],
     queryFn: () => apiFetch<{ items: ReturnClaim[] }>('/claims?page_size=50'),
+    refetchInterval: 15000,
   })
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['claim-detail', activeClaimId],
     queryFn: () => apiFetch<ClaimDetailResponse>(`/claims/${activeClaimId}`),
+    refetchInterval: 15000,
   })
 
   const runInvestigationMutation = useMutation({
     mutationFn: () => apiFetch(`/investigations/run/${activeClaimId}`, { method: 'POST' }),
     onSuccess: () => {
       setInvStatusMsg('All 7 specialist agents completed and persisted findings to MongoDB.')
-      queryClient.invalidateQueries({ queryKey: ['claim-detail', activeClaimId] })
-      queryClient.invalidateQueries({ queryKey: ['claims'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      invalidateAllWorkflowQueries(queryClient, activeClaimId)
     },
     onError: (err) => setInvStatusMsg(err instanceof Error ? err.message : 'Investigation failed'),
   })
 
-  const recordDecisionMutation = useMutation({
-    mutationFn: (decision: string) =>
-      apiFetch('/decisions', {
+  const saveNoteMutation = useMutation({
+    mutationFn: () =>
+      apiFetch(`/claims/${activeClaimId}/notes`, {
         method: 'POST',
-        body: JSON.stringify({
-          claim_id: activeClaimId,
-          decision,
-          notes: notes.trim() || `Analyst selected '${decision}' after workstation review.`,
-        }),
+        body: JSON.stringify({ note: notes.trim() }),
       }),
-    onSuccess: (_res, decision) => {
-      setDecisionMessage(`Decision "${decision}" saved to MongoDB and recorded in tamper-evident Audit Trail.`)
-      queryClient.invalidateQueries({ queryKey: ['claim-detail', activeClaimId] })
-      queryClient.invalidateQueries({ queryKey: ['claims'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    onSuccess: () => {
+      setWorkflowErr(null)
+      setWorkflowMsg('Investigation note saved to MongoDB and Audit Trail.')
+      setNotes('')
+      invalidateAllWorkflowQueries(queryClient, activeClaimId)
     },
-    onError: (err) => setDecisionMessage(err instanceof Error ? err.message : 'Failed to record decision'),
+    onError: (err) => setWorkflowErr(err instanceof Error ? err.message : 'Failed to save note'),
+  })
+
+  const forwardSupervisorMutation = useMutation({
+    mutationFn: () =>
+      apiFetch(`/claims/${activeClaimId}/forward-to-supervisor`, {
+        method: 'POST',
+        body: JSON.stringify({ notes: notes.trim() || undefined }),
+      }),
+    onSuccess: () => {
+      setWorkflowErr(null)
+      setWorkflowMsg('Investigation report PDF generated, persisted, forwarded to Supervisor, and queued for Delivery Agent email.')
+      setNotes('')
+      invalidateAllWorkflowQueries(queryClient, activeClaimId)
+    },
+    onError: (err) => setWorkflowErr(err instanceof Error ? err.message : 'Failed to forward investigation'),
+  })
+
+  const adminReassignMutation = useMutation({
+    mutationFn: () =>
+      apiFetch(`/claims/${activeClaimId}/assign-delivery-agent`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Admin assignment recovery for pending or ineligible Delivery Agent.' }),
+      }),
+    onSuccess: () => {
+      setWorkflowErr(null)
+      setWorkflowMsg('Assigned an eligible Delivery Agent and logged assignment history.')
+      invalidateAllWorkflowQueries(queryClient, activeClaimId)
+    },
+    onError: (err) => setWorkflowErr(err instanceof Error ? err.message : 'Assignment failed'),
   })
 
   const updateClaimMutation = useMutation({
@@ -127,8 +172,7 @@ export function WorkstationPage() {
     onSuccess: () => {
       setEditMsg('Claim details updated in MongoDB & Audit Trail.')
       setEditingClaim(false)
-      queryClient.invalidateQueries({ queryKey: ['claim-detail', activeClaimId] })
-      queryClient.invalidateQueries({ queryKey: ['claims'] })
+      invalidateAllWorkflowQueries(queryClient, activeClaimId)
     },
     onError: (err) => setEditMsg(err instanceof Error ? err.message : 'Update failed'),
   })
@@ -300,6 +344,32 @@ export function WorkstationPage() {
                 <dt className="text-text-secondary">Claim Filed</dt>
                 <dd className="text-text-primary tabular-nums">{formatDateDDMMMYYYY(claim.created_at)}</dd>
               </div>
+              <div className="flex justify-between">
+                <dt className="text-text-secondary">Delivery Agent</dt>
+                <dd className="text-text-primary text-right">
+                  {data.delivery_agent ? (
+                    <span>
+                      {data.delivery_agent.full_name} ({data.delivery_agent.user_code})
+                      {!data.delivery_agent.eligible && (
+                        <span className="block text-label-sm text-risk-critical-text">Account Ineligible</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-risk-medium-text">delivery_assignment_pending</span>
+                  )}
+                </dd>
+              </div>
+              {isAdmin && (!data.delivery_agent || !data.delivery_agent.eligible) && claim.status !== 'ACCEPTED' && claim.status !== 'REJECTED' && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => adminReassignMutation.mutate()}
+                    className="text-label-sm font-label text-primary hover:underline"
+                  >
+                    Admin: Assign Eligible Delivery Agent
+                  </button>
+                </div>
+              )}
               <div className="flex flex-col gap-gutter-xs pt-gutter-xs border-t border-border">
                 <dt className="text-text-secondary">Reported Reason ({claim.return_reason_category})</dt>
                 <dd className="text-text-primary">{claim.return_reason_text}</dd>
@@ -327,6 +397,9 @@ export function WorkstationPage() {
                     className="rounded-sm border-border text-body-sm"
                   />
                 </label>
+                <p className="text-label-sm text-text-secondary">
+                  Delivery Agent assignment is automatic and cannot be changed manually here.
+                </p>
                 <button
                   type="button"
                   disabled={updateClaimMutation.isPending}
@@ -377,8 +450,8 @@ export function WorkstationPage() {
             </header>
             {evidence.length > 0 ? (
               <>
-                <img
-                  src={`${getApiBase()}/evidence/file/${evidence[0].evidence_id}`}
+                <AuthImage
+                  path={`/evidence/file/${evidence[0].evidence_id}`}
                   alt={`Submitted evidence for ${claim.claim_id}`}
                   className="w-full h-36 object-cover rounded-sm border border-border bg-surface-secondary"
                 />
@@ -397,8 +470,24 @@ export function WorkstationPage() {
         {/* CENTER COLUMN (6 cols) */}
         <div className="xl:col-span-6 flex flex-col gap-gutter-lg">
           <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
-            <header className="flex items-center justify-between">
-              <h2 className="font-title text-title-md text-text-primary">Investigation Summary</h2>
+            <header className="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-gutter-sm">
+                <h2 className="font-title text-title-md text-text-primary">Investigation Summary</h2>
+                {investigation && (
+                  <span
+                    data-testid="explanation-provider-badge"
+                    className={`px-gutter-xs py-0.5 rounded-xs text-label-sm font-label ${
+                      investigation.explanation_source === 'gemini'
+                        ? 'bg-primary-container text-on-primary-container'
+                        : 'bg-surface-secondary text-text-secondary border border-border'
+                    }`}
+                  >
+                    {investigation.explanation_source === 'gemini'
+                      ? `Gemini (${investigation.llm_model || 'gemini-3.5-flash-lite'})`
+                      : 'Deterministic Fallback'}
+                  </span>
+                )}
+              </div>
               <span className="font-body text-body-sm text-text-secondary">
                 {claim.is_synthetic ? 'Synthetic Demonstration Case' : 'Live Case'}
               </span>
@@ -407,6 +496,31 @@ export function WorkstationPage() {
               {investigation?.summary ||
                 'No investigation executed yet. Click "Initiate Investigation" above to run all 7 specialist agents.'}
             </p>
+            {investigation?.llm_error && (
+              <p className="font-body text-body-sm text-risk-medium-text">
+                Fallback note: {investigation.llm_error}
+              </p>
+            )}
+            {investigation?.structured_explanation && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm text-body-sm border-t border-border pt-gutter-sm">
+                <div>
+                  <div className="text-label-sm font-label text-text-secondary uppercase mb-1">Key Findings</div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-text-primary">
+                    {investigation.structured_explanation.key_findings.slice(0, 3).map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <div className="text-label-sm font-label text-text-secondary uppercase mb-1">Evidence Gaps &amp; Uncertainty</div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-text-secondary">
+                    {investigation.structured_explanation.evidence_gaps.slice(0, 3).map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
             {investigation?.policy_evaluation && (
               <div className="p-gutter-sm rounded-sm bg-surface-secondary border border-border text-body-sm">
                 <strong className="text-text-primary">Policy Guidance ({investigation.policy_evaluation.policy_version}):</strong>{' '}
@@ -621,17 +735,44 @@ export function WorkstationPage() {
 
           <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
             <header className="border-b border-border pb-gutter-sm">
-              <h2 className="font-title text-title-sm text-text-primary">Analyst Decision Panel</h2>
-              <p className="font-body text-body-sm text-text-secondary">Human analyst retains final authority.</p>
+              <h2 className="font-title text-title-sm text-text-primary">Investigation Handoff &amp; Forwarding</h2>
+              <p className="font-body text-body-sm text-text-secondary">
+                Analysts investigate and forward to Supervisor; only the Investigation Supervisor can Accept or Reject claims.
+              </p>
             </header>
 
+            <dl className="flex flex-col gap-gutter-xs text-body-sm bg-surface-secondary p-gutter-sm rounded-sm border border-border">
+              <div className="flex justify-between">
+                <dt className="text-text-secondary">Investigation Status</dt>
+                <dd className="font-mono text-text-primary">{claim.investigation_status || 'pending'}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-text-secondary">Forwarded to Supervisor</dt>
+                <dd className="font-mono text-text-primary">{claim.forwarded_to_supervisor ? 'Yes' : 'No'}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-text-secondary">Delivery Feedback</dt>
+                <dd className="font-mono text-text-primary">{claim.delivery_feedback_status || 'pending'}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-text-secondary">Supervisor Status</dt>
+                <dd className="font-mono text-text-primary">{claim.supervisor_review_status || 'pending'}</dd>
+              </div>
+            </dl>
+
+            {claim.supervisor_feedback_to_analyst && (
+              <div className="p-gutter-sm rounded-sm bg-risk-medium-bg border border-border text-risk-medium-text text-body-sm">
+                <strong>Supervisor Note:</strong> {claim.supervisor_feedback_to_analyst}
+              </div>
+            )}
+
             <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-text-primary">Analyst Case Notes</span>
+              <span className="font-label text-label-md text-text-primary">Investigation Notes</span>
               <textarea
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Record verification findings or rationale..."
+                placeholder="Document findings for the Investigation Supervisor..."
                 className="w-full rounded-sm border-border bg-surface text-body-sm text-text-primary focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </label>
@@ -639,72 +780,69 @@ export function WorkstationPage() {
             <div className="flex flex-col gap-gutter-sm">
               <button
                 type="button"
-                disabled={recordDecisionMutation.isPending}
-                onClick={() => recordDecisionMutation.mutate('Request Additional Evidence')}
-                className="w-full px-gutter-md py-gutter-sm rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover text-left flex items-center justify-between"
+                disabled={notes.trim().length < 3 || saveNoteMutation.isPending}
+                onClick={() => saveNoteMutation.mutate()}
+                className="w-full px-gutter-md py-gutter-xs rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary disabled:opacity-50"
               >
-                <span>Request Additional Evidence</span>
-                <Camera className="w-4 h-4" />
+                {saveNoteMutation.isPending ? 'Saving Note...' : 'Save Investigation Note'}
               </button>
+
               <button
                 type="button"
-                disabled={recordDecisionMutation.isPending}
-                onClick={() => recordDecisionMutation.mutate('Mark for Further Investigation')}
-                className="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary text-left flex items-center justify-between"
+                disabled={
+                  !investigation ||
+                  Boolean(claim.forwarded_to_supervisor) ||
+                  claim.status === 'ACCEPTED' ||
+                  claim.status === 'REJECTED' ||
+                  forwardSupervisorMutation.isPending
+                }
+                onClick={() => forwardSupervisorMutation.mutate()}
+                className="w-full px-gutter-md py-gutter-sm rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover flex items-center justify-between disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>Mark for Further Investigation</span>
-                <Search className="w-4 h-4 text-text-secondary" />
+                <span>
+                  {claim.forwarded_to_supervisor
+                    ? 'Forwarded to Supervisor'
+                    : forwardSupervisorMutation.isPending
+                      ? 'Forwarding...'
+                      : 'Forward Completed Investigation to Supervisor'}
+                </span>
+                <Send className="w-4 h-4 shrink-0" />
               </button>
-              <button
-                type="button"
-                disabled={recordDecisionMutation.isPending}
-                onClick={() => recordDecisionMutation.mutate('Escalate to Supervisor')}
-                className="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-text-primary text-label-md font-label hover:bg-surface-secondary text-left flex items-center justify-between"
-              >
-                <span>Escalate to Supervisor</span>
-                <ArrowUpRight className="w-4 h-4 text-risk-medium" />
-              </button>
-              <button
-                type="button"
-                disabled={recordDecisionMutation.isPending}
-                onClick={() => recordDecisionMutation.mutate('Mark as Legitimate Return')}
-                className="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-risk-low-text text-label-md font-label hover:bg-risk-low-bg text-left flex items-center justify-between"
-              >
-                <span>Mark as Legitimate Return</span>
-                <Check className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                disabled={recordDecisionMutation.isPending}
-                onClick={() => recordDecisionMutation.mutate('Mark Inconclusive')}
-                className="w-full px-gutter-md py-gutter-sm rounded-sm border border-border bg-surface text-text-secondary text-label-md font-label hover:bg-surface-secondary text-left flex items-center justify-between"
-              >
-                <span>Mark Inconclusive</span>
-                <MinusCircle className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                disabled={recordDecisionMutation.isPending}
-                onClick={() => recordDecisionMutation.mutate('Confirm Fraud After Review')}
-                className="w-full px-gutter-md py-gutter-sm rounded-sm bg-risk-critical text-on-risk-critical text-label-md font-label hover:opacity-90 text-left flex items-center justify-between"
-              >
-                <span>Confirm Fraud After Review</span>
-                <ShieldX className="w-4 h-4" />
-              </button>
+
+              {isSupervisor && (
+                <Link
+                  to={`/review-center?claim=${claim.claim_id}`}
+                  className="w-full text-center px-gutter-md py-gutter-xs rounded-sm border border-primary text-primary text-label-md font-label hover:bg-primary-container"
+                >
+                  Open in Supervisor Review Center
+                </Link>
+              )}
             </div>
 
-            {decisionMessage && (
+            {workflowMsg && (
               <div className="p-gutter-sm rounded-sm bg-risk-low-bg border border-border text-risk-low-text text-body-sm">
-                {decisionMessage}
+                {workflowMsg}
+              </div>
+            )}
+            {workflowErr && <ErrorBanner message={workflowErr} />}
+
+            {(claim.investigation_notes || []).length > 0 && (
+              <div className="pt-gutter-sm border-t border-border text-body-sm space-y-1">
+                <span className="text-label-sm font-label text-text-secondary uppercase">Saved Notes</span>
+                {claim.investigation_notes!.slice(-3).map((n) => (
+                  <div key={n.note_id} className="text-text-secondary">
+                    <strong className="text-text-primary">{n.author_name}:</strong> {n.note}
+                  </div>
+                ))}
               </div>
             )}
 
             {decisions.length > 0 && (
               <div className="pt-gutter-sm border-t border-border text-body-sm">
-                <span className="text-label-sm font-label text-text-secondary uppercase">Latest Decision</span>
+                <span className="text-label-sm font-label text-text-secondary uppercase">Latest Supervisor Decision</span>
                 <p className="text-text-primary font-medium mt-0.5">{decisions[0].decision}</p>
                 <p className="text-text-secondary">
-                  {decisions[0].analyst_name} · {formatDateTimeIST(decisions[0].decided_at)}
+                  {decisions[0].supervisor_name || decisions[0].analyst_name} · {formatDateTimeIST(decisions[0].decided_at)}
                 </p>
               </div>
             )}

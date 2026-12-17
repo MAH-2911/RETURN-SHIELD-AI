@@ -102,6 +102,20 @@ def test_ocr_handles_rotated_blurry_and_unreadable_gracefully(tmp_path: Path):
     assert blank_res["ocr_status"] == "tesseract_executed_no_text"
     assert blank_res["ocr_metadata"]["ocr_quality"] == "unreadable_or_no_text"
 
+    # Non-cardinal tilted/skewed receipt (30 degrees) should recover readable tokens
+    skew_path = tmp_path / "skewed_30.png"
+    _make_text_image(
+        ["TAX INVOICE", "ORDER ID: ORD-7788", "TOTAL: INR 6500"],
+        rotate_deg=30,
+    ).save(skew_path)
+    skew_res = analyze_image_evidence(skew_path, enable_ocr=True)
+    assert skew_res["ocr_available"] is True
+    assert skew_res["ocr_metadata"]["ocr_word_count"] >= 2
+    assert (
+        "non_cardinal_deskew" in skew_res["ocr_metadata"]["ocr_preprocessing_applied"]
+        or "ORD" in skew_res["ocr_text"].upper()
+    )
+
 
 def test_upload_to_investigation_workflow_with_real_ocr(client, test_db):
     hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")

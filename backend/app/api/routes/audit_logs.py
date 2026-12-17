@@ -1,6 +1,7 @@
+import re
 from fastapi import APIRouter, Depends, Query
 from pymongo.database import Database
-from app.api.deps import get_current_user
+from app.api.deps import require_investigator_or_admin
 from app.audit.logger import verify_audit_chain
 from app.database.mongodb import get_database, serialize_doc
 
@@ -13,14 +14,14 @@ def list_audit_logs(
     record_ref: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     query: dict = {}
     if event_type and event_type.lower() != "all":
         query["event_type"] = event_type
     if record_ref:
-        query["record_ref"] = {"$regex": record_ref.strip(), "$options": "i"}
+        query["record_ref"] = {"$regex": re.escape(record_ref.strip()), "$options": "i"}
 
     total = db["audit_logs"].count_documents(query)
     skip = (page - 1) * page_size
@@ -38,7 +39,7 @@ def list_audit_logs(
 
 @router.get("/verify")
 def verify_chain(
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     return verify_audit_chain(db)

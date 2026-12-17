@@ -91,12 +91,43 @@ export function AuditLogsPage() {
         >
           <option value="all">All Event Types</option>
           <option value="USER_LOGIN">USER_LOGIN</option>
+          <option value="USER_LOGOUT">USER_LOGOUT</option>
+          <option value="USER_CREATED">USER_CREATED</option>
+          <option value="USER_UPDATED">USER_UPDATED</option>
+          <option value="ADMIN_ROLE_RESTORED">ADMIN_ROLE_RESTORED</option>
+          <option value="EMPLOYEE_ACCESS_ALLOWED">EMPLOYEE_ACCESS_ALLOWED</option>
+          <option value="EMPLOYEE_ACCESS_DENIED">EMPLOYEE_ACCESS_DENIED</option>
           <option value="INVESTIGATION_EXECUTED">INVESTIGATION_EXECUTED</option>
           <option value="RISK_CALCULATED">RISK_CALCULATED</option>
           <option value="ANALYST_DECISION_RECORDED">ANALYST_DECISION_RECORDED</option>
           <option value="CLAIM_CREATED">CLAIM_CREATED</option>
+          <option value="CLAIM_UPDATED">CLAIM_UPDATED</option>
+          <option value="CUSTOMER_UPDATED">CUSTOMER_UPDATED</option>
+          <option value="ORDER_UPDATED">ORDER_UPDATED</option>
           <option value="EVIDENCE_UPLOADED">EVIDENCE_UPLOADED</option>
           <option value="POLICY_PUBLISHED">POLICY_PUBLISHED</option>
+          <option value="SIMULATION_EXECUTED">SIMULATION_EXECUTED</option>
+          <option value="SYSTEM_SETTINGS_UPDATED">SYSTEM_SETTINGS_UPDATED</option>
+          <option value="DELIVERY_AGENT_AUTO_ASSIGNED">DELIVERY_AGENT_AUTO_ASSIGNED</option>
+          <option value="DELIVERY_AGENT_ASSIGNMENT_FAILED">DELIVERY_AGENT_ASSIGNMENT_FAILED</option>
+          <option value="DELIVERY_AGENT_REASSIGNED">DELIVERY_AGENT_REASSIGNED</option>
+          <option value="INVESTIGATION_STARTED">INVESTIGATION_STARTED</option>
+          <option value="INVESTIGATION_COMPLETED">INVESTIGATION_COMPLETED</option>
+          <option value="INVESTIGATION_NOTE_ADDED">INVESTIGATION_NOTE_ADDED</option>
+          <option value="INVESTIGATION_FORWARDED_TO_SUPERVISOR">INVESTIGATION_FORWARDED_TO_SUPERVISOR</option>
+          <option value="DELIVERY_AGENT_FEEDBACK_SUBMITTED">DELIVERY_AGENT_FEEDBACK_SUBMITTED</option>
+          <option value="DELIVERY_AGENT_FEEDBACK_UPDATED">DELIVERY_AGENT_FEEDBACK_UPDATED</option>
+          <option value="SUPERVISOR_REVIEW_OPENED">SUPERVISOR_REVIEW_OPENED</option>
+          <option value="FURTHER_INVESTIGATION_REQUESTED">FURTHER_INVESTIGATION_REQUESTED</option>
+          <option value="DELIVERY_INFO_REQUESTED">DELIVERY_INFO_REQUESTED</option>
+          <option value="SUPERVISOR_CLAIM_ACCEPTED">SUPERVISOR_CLAIM_ACCEPTED</option>
+          <option value="SUPERVISOR_CLAIM_REJECTED">SUPERVISOR_CLAIM_REJECTED</option>
+          <option value="REPORT_GENERATED">REPORT_GENERATED</option>
+          <option value="REPORT_VIEWED">REPORT_VIEWED</option>
+          <option value="REPORT_PDF_EXPORTED">REPORT_PDF_EXPORTED</option>
+          <option value="EMAIL_REPORT_SENT">EMAIL_REPORT_SENT</option>
+          <option value="EMAIL_REPORT_RESENT">EMAIL_REPORT_RESENT</option>
+          <option value="EMAIL_REPORT_FAILED">EMAIL_REPORT_FAILED</option>
         </select>
       </section>
 

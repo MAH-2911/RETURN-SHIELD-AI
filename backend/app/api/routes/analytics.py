@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Query
 from pymongo.database import Database
-from app.api.deps import get_current_user
+from app.api.deps import require_investigator_or_admin
 from app.database.mongodb import get_database, serialize_doc
 from app.ml.behavioral import get_behavioral_cohort_overview
 
@@ -11,7 +11,7 @@ router = APIRouter(prefix="/analytics", tags=["Analytics & Risk Intelligence"])
 @router.get("/dashboard")
 def get_dashboard_metrics(
     window_days: int = Query(default=30, ge=1, le=365),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     now = datetime.now(timezone.utc)
@@ -19,7 +19,21 @@ def get_dashboard_metrics(
 
     claims = list(db["return_claims"].find())
     total_claims = len(claims)
-    awaiting_statuses = {"Queued for Agent Scoring", "In Investigation", "Pending Analyst Review", "Awaiting Evidence", "Escalated to Supervisor"}
+    awaiting_statuses = {
+        "NEW",
+        "DELIVERY_AGENT_ASSIGNED",
+        "INVESTIGATION_IN_PROGRESS",
+        "INVESTIGATION_COMPLETED",
+        "FORWARDED_TO_SUPERVISOR",
+        "AWAITING_DELIVERY_AGENT_FEEDBACK",
+        "READY_FOR_SUPERVISOR_REVIEW",
+        "ADDITIONAL_INVESTIGATION_REQUIRED",
+        "Queued for Agent Scoring",
+        "In Investigation",
+        "Pending Analyst Review",
+        "Awaiting Evidence",
+        "Escalated to Supervisor",
+    }
     awaiting_count = sum(1 for c in claims if c.get("status") in awaiting_statuses)
     completed_count = total_claims - awaiting_count
 
@@ -60,12 +74,12 @@ def get_dashboard_metrics(
 
     # Outcome breakdown
     outcomes = {
-        "Approved Legitimate": sum(1 for c in claims if c.get("status") == "Approved Legitimate"),
-        "Confirmed Fraud": sum(1 for c in claims if c.get("status") == "Confirmed Fraud"),
-        "Awaiting Evidence": sum(1 for c in claims if c.get("status") == "Awaiting Evidence"),
-        "Escalated to Supervisor": sum(1 for c in claims if c.get("status") == "Escalated to Supervisor"),
-        "Pending Analyst Review": sum(1 for c in claims if c.get("status") == "Pending Analyst Review"),
-        "Closed Inconclusive": sum(1 for c in claims if c.get("status") == "Closed Inconclusive"),
+        "ACCEPTED": sum(1 for c in claims if c.get("status") in ("ACCEPTED", "Approved Legitimate")),
+        "REJECTED": sum(1 for c in claims if c.get("status") in ("REJECTED", "Confirmed Fraud")),
+        "READY_FOR_SUPERVISOR_REVIEW": sum(1 for c in claims if c.get("status") == "READY_FOR_SUPERVISOR_REVIEW"),
+        "AWAITING_DELIVERY_AGENT_FEEDBACK": sum(1 for c in claims if c.get("status") == "AWAITING_DELIVERY_AGENT_FEEDBACK"),
+        "INVESTIGATION_COMPLETED": sum(1 for c in claims if c.get("status") in ("INVESTIGATION_COMPLETED", "Pending Analyst Review")),
+        "ADDITIONAL_INVESTIGATION_REQUIRED": sum(1 for c in claims if c.get("status") == "ADDITIONAL_INVESTIGATION_REQUIRED"),
     }
 
     recent_suspicious = list(
@@ -112,7 +126,7 @@ def get_dashboard_metrics(
 @router.get("/behavioral")
 def get_behavioral_analytics(
     limit: int = Query(default=50, ge=1, le=200),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     return get_behavioral_cohort_overview(db, limit=limit)
@@ -121,7 +135,7 @@ def get_behavioral_analytics(
 @router.get("/risk-intelligence")
 def get_risk_intelligence_overview(
     claim_id: str | None = Query(default=None),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     if claim_id:

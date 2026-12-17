@@ -38,6 +38,7 @@ export function RiskIntelligencePage() {
       apiFetch<RiskIntelResponse>(
         selectedClaim ? `/analytics/risk-intelligence?claim_id=${selectedClaim}` : '/analytics/risk-intelligence'
       ),
+    refetchInterval: 15000,
   })
 
   if (isLoading) return <LoadingPanel label="Loading risk intelligence breakdown..." />

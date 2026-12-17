@@ -30,6 +30,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setIsLoading(false))
   }, [])
 
+  useEffect(() => {
+    const onRevoked = () => {
+      setStoredToken(null)
+      setUser(null)
+    }
+    window.addEventListener('rs:auth-revoked', onRevoked)
+    return () => window.removeEventListener('rs:auth-revoked', onRevoked)
+  }, [])
+
   const login = useCallback(async (email: string, password: string) => {
     const res = await apiFetch<TokenResponse>('/auth/login', {
       method: 'POST',

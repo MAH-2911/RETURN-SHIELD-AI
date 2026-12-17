@@ -1,8 +1,12 @@
 export type UserRole =
+  | 'admin'
   | 'System Administrator'
   | 'Investigation Supervisor'
   | 'Senior Fraud Analyst'
   | 'Fraud Analyst'
+  | 'Delivery Agent'
+
+export type AccessStatus = 'allowed' | 'denied'
 
 export interface UserPublic {
   id: string
@@ -11,6 +15,10 @@ export interface UserPublic {
   email: string
   role: UserRole
   is_active: boolean
+  email_verified?: boolean
+  access_status?: AccessStatus
+  access_updated_at?: string | null
+  access_updated_by?: string | null
   last_login?: string | null
   created_at: string
 }
@@ -41,7 +49,42 @@ export interface ReturnClaim {
   confidence?: number | null
   data_completeness?: number | null
   latest_investigation_id?: string | null
+  investigation_status?: string
+  forwarded_to_supervisor?: boolean
+  forwarded_at?: string | null
+  forwarded_by?: string | null
+  supervisor_review_status?: string
+  delivery_feedback_status?: string
+  delivery_feedback_locked?: boolean
+  delivery_feedback_reopened?: boolean
+  delivery_feedback_submitted_at?: string | null
+  delivery_feedback_requested_note?: string | null
+  supervisor_feedback_to_analyst?: string | null
   assigned_analyst?: string
+  assigned_delivery_agent_id?: string | null
+  delivery_agent_name?: string | null
+  delivery_agent_eligible?: boolean
+  assignment_status?: string
+  assignment_method?: string | null
+  assigned_at?: string | null
+  assignment_email_status?: string | null
+  assignment_email_error?: string | null
+  report_email_status?: string | null
+  report_email_error?: string | null
+  latest_report_version?: string | null
+  investigation_notes?: Array<{
+    note_id: string
+    author_id: string
+    author_name: string
+    author_email: string
+    author_role: string
+    note: string
+    created_at: string
+  }>
+  final_decision?: string | null
+  final_decision_justification?: string | null
+  final_decision_by_name?: string | null
+  final_decision_at?: string | null
   created_at: string
   updated_at: string
   is_synthetic?: boolean
@@ -184,4 +227,119 @@ export interface PolicyDoc {
     require_serial_check_above_inr: number
     baseline_return_rate: number
   }>
+}
+
+export type EmailDeliveryStatus = 'sent' | 'pending' | 'failed' | 'recipient_not_assigned'
+
+export interface EmailDeliverySummary {
+  delivery_id?: string | null
+  claim_id: string
+  notification_type?: string
+  report_id?: string
+  report_version?: string
+  current_report_version?: string
+  status: EmailDeliveryStatus
+  recipient_agent_id?: string | null
+  recipient_name?: string | null
+  recipient_email?: string | null
+  trigger_mode?: string
+  attempt_count?: number
+  duplicate_prevented?: boolean
+  sent_at?: string | null
+  error_message?: string | null
+  assignment_notification?: {
+    delivery_id?: string
+    status: EmailDeliveryStatus
+    attempt_count?: number
+    sent_at?: string | null
+    error_message?: string | null
+    created_at?: string | null
+  } | null
+  history?: Array<{
+    delivery_id: string
+    notification_type?: string
+    status: EmailDeliveryStatus
+    trigger_mode?: string
+    report_version?: string
+    sent_at?: string | null
+    created_at?: string | null
+    error_message?: string | null
+  }>
+}
+
+export interface DeliveryFeedbackItem {
+  feedback_id: string
+  claim_id: string
+  delivery_agent_id: string
+  delivery_agent_name: string
+  inspection_status: string
+  product_condition: string
+  packaging_condition: string
+  tampering_or_usage_flag: string
+  observations: string
+  evidence_ids: string[]
+  evidence_metadata?: Array<{
+    evidence_id: string
+    filename: string
+    content_type?: string
+    file_size_bytes?: number
+    uploaded_at?: string
+  }>
+  remarks?: string | null
+  is_active?: boolean
+  version?: number
+  reopened_reason?: string | null
+  is_update?: boolean
+  submitted_at: string
+  updated_at?: string
+}
+
+export interface DeliveryAgentClaimView {
+  claim_id: string
+  order_id: string
+  product_sku?: string
+  product_name: string
+  return_reason_category: string
+  status: string
+  assignment_status?: string
+  assigned_delivery_agent_id?: string
+  assigned_at?: string | null
+  delivery_feedback_status: string
+  delivery_feedback_locked?: boolean
+  delivery_feedback_reopened?: boolean
+  delivery_feedback_submitted_at?: string | null
+  delivery_feedback_requested_note?: string | null
+  shipping_city: string
+  shipping_pin: string
+  outbound_weight_grams?: number | null
+  handling_instructions: string
+  latest_feedback?: DeliveryFeedbackItem | null
+  created_at: string
+  updated_at?: string
+}
+
+export interface SupervisorDecisionItem {
+  decision_id: string
+  claim_id: string
+  supervisor_id?: string
+  supervisor_name?: string
+  analyst_name?: string
+  action?: string
+  decision: string
+  notes: string
+  justification?: string
+  ground_truth_label?: string
+  decided_at: string
+}
+
+export interface AssignmentHistoryItem {
+  assignment_id: string
+  claim_id: string
+  previous_delivery_agent_id?: string | null
+  new_delivery_agent_id?: string | null
+  assignment_method: string
+  status: string
+  assigned_by_email: string
+  reason: string
+  assigned_at: string
 }

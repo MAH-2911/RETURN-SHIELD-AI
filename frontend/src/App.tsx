@@ -1,25 +1,34 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { AppShell } from '@/layouts/AppShell'
 import { LoadingPanel } from '@/components/RiskBadge'
 import { LoginPage } from '@/pages/LoginPage'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { ReturnClaimsPage } from '@/pages/ReturnClaimsPage'
-import { WorkstationPage } from '@/pages/WorkstationPage'
-import { FraudNetworkPage } from '@/pages/FraudNetworkPage'
-import { VisualEvidencePage } from '@/pages/VisualEvidencePage'
-import { BehavioralAnalyticsPage } from '@/pages/BehavioralAnalyticsPage'
-import { RiskIntelligencePage } from '@/pages/RiskIntelligencePage'
-import { SimulationLabPage } from '@/pages/SimulationLabPage'
-import { AnalystReviewPage } from '@/pages/AnalystReviewPage'
-import { ReportsPage } from '@/pages/ReportsPage'
-import { PolicyManagementPage } from '@/pages/PolicyManagementPage'
-import { AuditLogsPage } from '@/pages/AuditLogsPage'
-import { UserManagementPage } from '@/pages/UserManagementPage'
-import { SystemSettingsPage } from '@/pages/SystemSettingsPage'
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage'
 
-function ProtectedLayout({ children }: { children: React.ReactNode }) {
+const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const ReturnClaimsPage = lazy(() => import('@/pages/ReturnClaimsPage').then((m) => ({ default: m.ReturnClaimsPage })))
+const WorkstationPage = lazy(() => import('@/pages/WorkstationPage').then((m) => ({ default: m.WorkstationPage })))
+const FraudNetworkPage = lazy(() => import('@/pages/FraudNetworkPage').then((m) => ({ default: m.FraudNetworkPage })))
+const VisualEvidencePage = lazy(() => import('@/pages/VisualEvidencePage').then((m) => ({ default: m.VisualEvidencePage })))
+const BehavioralAnalyticsPage = lazy(() => import('@/pages/BehavioralAnalyticsPage').then((m) => ({ default: m.BehavioralAnalyticsPage })))
+const RiskIntelligencePage = lazy(() => import('@/pages/RiskIntelligencePage').then((m) => ({ default: m.RiskIntelligencePage })))
+const SimulationLabPage = lazy(() => import('@/pages/SimulationLabPage').then((m) => ({ default: m.SimulationLabPage })))
+const AnalystReviewPage = lazy(() => import('@/pages/AnalystReviewPage').then((m) => ({ default: m.AnalystReviewPage })))
+const ReportsPage = lazy(() => import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const PolicyManagementPage = lazy(() => import('@/pages/PolicyManagementPage').then((m) => ({ default: m.PolicyManagementPage })))
+const AuditLogsPage = lazy(() => import('@/pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })))
+const DeliveryAgentPortalPage = lazy(() => import('@/pages/DeliveryAgentPortalPage').then((m) => ({ default: m.DeliveryAgentPortalPage })))
+const UserManagementPage = lazy(() => import('@/pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage })))
+const SystemSettingsPage = lazy(() => import('@/pages/SystemSettingsPage').then((m) => ({ default: m.SystemSettingsPage })))
+
+function ProtectedLayout({
+  children,
+  allowDeliveryAgent = false,
+}: {
+  children: React.ReactNode
+  allowDeliveryAgent?: boolean
+}) {
   const { user, isLoading } = useAuth()
   if (isLoading) {
     return (
@@ -31,13 +40,29 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
   if (!user) {
     return <Navigate to="/login" replace />
   }
-  return <AppShell>{children}</AppShell>
+  if (user.role === 'Delivery Agent' && !allowDeliveryAgent) {
+    return <Navigate to="/delivery-portal" replace />
+  }
+  return (
+    <AppShell>
+      <Suspense fallback={<LoadingPanel label="Loading workspace module..." />}>{children}</Suspense>
+    </AppShell>
+  )
 }
 
 export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route
+        path="/delivery-portal"
+        element={
+          <ProtectedLayout allowDeliveryAgent>
+            <DeliveryAgentPortalPage />
+          </ProtectedLayout>
+        }
+      />
       <Route
         path="/dashboard"
         element={

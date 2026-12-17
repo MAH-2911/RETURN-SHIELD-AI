@@ -38,7 +38,11 @@ def create_product(
 
 
 @router.get("/{sku}/reference-image")
-def get_product_reference_image(sku: str, db: Database = Depends(get_database)):
+def get_product_reference_image(
+    sku: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
     prod = db["products"].find_one({"sku": sku})
     name = (prod or {}).get("name", sku)
     tokens = (prod or {}).get("expected_ocr_tokens", [])

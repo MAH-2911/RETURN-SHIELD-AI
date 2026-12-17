@@ -5,6 +5,7 @@ from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 from app.core.config import get_settings
+from app.core.workflow import migrate_delivery_feedback_uniqueness
 
 
 COLLECTIONS = [
@@ -23,6 +24,12 @@ COLLECTIONS = [
     "audit_logs",
     "notifications",
     "model_metadata",
+    "email_deliveries",
+    "delivery_feedback",
+    "supervisor_decisions",
+    "assignment_history",
+    "reports",
+    "email_verification_tokens",
 ]
 
 
@@ -77,6 +84,12 @@ def get_database() -> Database:
 def ensure_indexes(db: Database) -> None:
     db["users"].create_index([("email", ASCENDING)], unique=True)
     db["users"].create_index([("user_code", ASCENDING)], unique=True)
+    db["users"].create_index(
+        [("role", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"role": "admin"},
+        name="unique_single_admin_role",
+    )
 
     db["customers"].create_index([("customer_id", ASCENDING)], unique=True)
     db["customers"].create_index([("email", ASCENDING)])
@@ -93,7 +106,12 @@ def ensure_indexes(db: Database) -> None:
     db["return_claims"].create_index([("customer_id", ASCENDING), ("created_at", DESCENDING)])
     db["return_claims"].create_index([("order_id", ASCENDING)])
     db["return_claims"].create_index([("status", ASCENDING), ("risk_category", ASCENDING)])
+    db["return_claims"].create_index([("assigned_delivery_agent_id", ASCENDING), ("status", ASCENDING)])
+    db["return_claims"].create_index([("supervisor_review_status", ASCENDING)])
+    db["return_claims"].create_index([("delivery_feedback_status", ASCENDING)])
+    db["return_claims"].create_index([("assigned_at", DESCENDING)])
     db["return_claims"].create_index([("created_at", DESCENDING)])
+    db["return_claims"].create_index([("updated_at", DESCENDING)])
 
     db["evidence"].create_index([("evidence_id", ASCENDING)], unique=True)
     db["evidence"].create_index([("claim_id", ASCENDING)])
@@ -123,7 +141,48 @@ def ensure_indexes(db: Database) -> None:
     db["audit_logs"].create_index([("record_ref", ASCENDING)])
 
     db["notifications"].create_index([("created_at", DESCENDING)])
+    db["notifications"].create_index(
+        [("idempotency_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        name="unique_notification_idempotency",
+    )
     db["model_metadata"].create_index([("version", ASCENDING)], unique=True)
+
+    db["email_deliveries"].create_index([("delivery_id", ASCENDING)], unique=True)
+    db["email_deliveries"].create_index([("claim_id", ASCENDING), ("created_at", DESCENDING)])
+    db["email_deliveries"].create_index([("claim_id", ASCENDING), ("notification_type", ASCENDING), ("created_at", DESCENDING)])
+    db["email_deliveries"].create_index([("claim_id", ASCENDING), ("report_version", ASCENDING), ("status", ASCENDING)])
+    db["email_deliveries"].create_index(
+        [("idempotency_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"dedup_active": True},
+        name="unique_active_email_idempotency",
+    )
+
+    migrate_delivery_feedback_uniqueness(db)
+    db["delivery_feedback"].create_index([("feedback_id", ASCENDING)], unique=True)
+    db["delivery_feedback"].create_index(
+        [("claim_id", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"is_active": True},
+        name="unique_active_feedback_per_claim",
+    )
+    db["delivery_feedback"].create_index([("claim_id", ASCENDING), ("submitted_at", DESCENDING)])
+    db["delivery_feedback"].create_index([("delivery_agent_id", ASCENDING), ("submitted_at", DESCENDING)])
+
+    db["reports"].create_index([("report_version", ASCENDING)], unique=True)
+    db["reports"].create_index([("claim_id", ASCENDING), ("generated_at", DESCENDING)])
+
+    db["email_verification_tokens"].create_index([("token_hash", ASCENDING)], unique=True)
+    db["email_verification_tokens"].create_index([("user_code", ASCENDING), ("created_at", DESCENDING)])
+    db["email_verification_tokens"].create_index([("expires_at", ASCENDING)])
+
+    db["supervisor_decisions"].create_index([("decision_id", ASCENDING)], unique=True)
+    db["supervisor_decisions"].create_index([("claim_id", ASCENDING), ("decided_at", DESCENDING)])
+
+    db["assignment_history"].create_index([("assignment_id", ASCENDING)], unique=True)
+    db["assignment_history"].create_index([("claim_id", ASCENDING), ("assigned_at", DESCENDING)])
 
 
 def serialize_doc(doc: dict[str, Any] | None) -> dict[str, Any] | None:

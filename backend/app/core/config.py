@@ -1,5 +1,6 @@
 from pathlib import Path
 from functools import lru_cache
+from typing import Any
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
 
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
 
     UPLOAD_DIR: str = str(ROOT_DIR / "data" / "uploads")
     CATALOG_IMG_DIR: str = str(ROOT_DIR / "data" / "catalog")
@@ -28,11 +30,28 @@ class Settings(BaseSettings):
 
     LLM_PROVIDER: str = "none"
     LLM_API_KEY: str = ""
-    LLM_MODEL: str = ""
+    GEMINI_API_KEY: str = ""
+    LLM_MODEL: str = "gemini-3.5-flash-lite"
     LLM_BASE_URL: str = ""
+
+    # SMTP automated PDF report delivery settings
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "RETURN SHIELD AI"
+    SMTP_USE_TLS: bool = True
+    SMTP_TIMEOUT_SECONDS: float = 15.0
+    SMTP_MAX_RETRIES: int = 2
 
     # Optional explicit path to Tesseract OCR executable (auto-discovered if blank)
     TESSERACT_CMD: str = ""
+
+    # Single initial Admin account (configured via environment variables, never hardcoded)
+    ADMIN_NAME: str = ""
+    ADMIN_EMAIL: str = ""
+    ADMIN_PASSWORD: str = ""
 
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 240
 
@@ -50,3 +69,40 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def resolve_runtime_config(db: Any | None = None) -> dict[str, Any]:
+    """Merge env Settings with persisted MongoDB system_config overrides without exposing secrets."""
+    settings = get_settings()
+    stored: dict[str, Any] = {}
+    if db is not None:
+        try:
+            stored = db["system_config"].find_one({"config_id": "runtime"}) or {}
+        except Exception:
+            stored = {}
+
+    provider = str(stored.get("llm_provider") or settings.LLM_PROVIDER or "none").strip().lower()
+    raw_model = str(stored.get("llm_model") or settings.LLM_MODEL or "gemini-3.5-flash-lite").strip()
+    model = raw_model[len("models/"):] if raw_model.startswith("models/") else raw_model
+    if provider == "gemini":
+        api_key = (settings.GEMINI_API_KEY or settings.LLM_API_KEY or "").strip()
+    else:
+        api_key = (settings.LLM_API_KEY or settings.GEMINI_API_KEY or "").strip()
+
+    return {
+        "llm_provider": provider,
+        "llm_model": model,
+        "llm_api_key_configured": bool(api_key),
+        "gemini_api_key_configured": bool((settings.GEMINI_API_KEY or "").strip()),
+        "smtp_configured": bool(
+            (settings.SMTP_HOST or "").strip()
+            and ((settings.SMTP_FROM_EMAIL or "").strip() or (settings.SMTP_USERNAME or "").strip())
+            and (not (settings.SMTP_USERNAME or "").strip() or bool((settings.SMTP_PASSWORD or "").strip()))
+        ),
+        "smtp_host": (settings.SMTP_HOST or "").strip(),
+        "smtp_port": int(settings.SMTP_PORT),
+        "smtp_use_tls": bool(settings.SMTP_USE_TLS),
+        "rate_limit_rpm": int(stored.get("rate_limit_rpm") or settings.RATE_LIMIT_REQUESTS_PER_MINUTE),
+        "enable_ocr": bool(stored.get("enable_ocr", True)),
+        "enable_isolation_forest": bool(stored.get("enable_isolation_forest", True)),
+    }

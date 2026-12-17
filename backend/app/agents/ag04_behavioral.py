@@ -21,12 +21,14 @@ class BehavioralAnalysisAgent(BaseSpecialistAgent):
         high_val = float(thresholds.get("high_value_claim_inr", 10000.0))
         ref_id = f"REF-BA-{claim['claim_id'].split('-')[-1]}"
 
+        enable_if = bool((context.get("runtime_config") or {}).get("enable_isolation_forest", True))
         ml_res = run_isolation_forest_scoring(
             db,
             target_customer_id=customer_id,
             category=category,
             min_orders_baseline=min_orders,
             high_value_inr=high_val,
+            use_isolation_forest=enable_if,
         )
 
         findings: list[dict[str, Any]] = []

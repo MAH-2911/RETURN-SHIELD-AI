@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from pymongo.database import Database
-from app.api.deps import get_current_user
+from app.api.deps import require_investigator_or_admin
 from app.audit.logger import record_audit_event
 from app.database.mongodb import get_database, serialize_doc
 from app.schemas.domain import SimulationRequest
@@ -10,7 +10,7 @@ router = APIRouter(prefix="/simulation", tags=["Fraud Simulation Lab"])
 
 
 @router.get("/scenarios")
-def list_simulation_scenarios(current_user: dict = Depends(get_current_user)):
+def list_simulation_scenarios(current_user: dict = Depends(require_investigator_or_admin)):
     return {
         "scenarios": [
             {
@@ -28,7 +28,7 @@ def list_simulation_scenarios(current_user: dict = Depends(get_current_user)):
 @router.post("/run")
 def execute_simulation(
     payload: SimulationRequest,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     res = run_simulation(

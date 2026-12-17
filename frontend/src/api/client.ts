@@ -1,5 +1,5 @@
 const API_BASE =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
+  import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
 export function getApiBase(): string {
   return API_BASE
@@ -53,6 +53,14 @@ export async function apiFetch<T = unknown>(
       }
     } catch {
       // ignore json parse errors
+    }
+    if (
+      path !== '/auth/login' &&
+      typeof window !== 'undefined' &&
+      (resp.status === 401 ||
+        (resp.status === 403 && detail.toLowerCase().includes('access has been revoked')))
+    ) {
+      window.dispatchEvent(new CustomEvent('rs:auth-revoked', { detail }))
     }
     throw new ApiError(detail, resp.status)
   }

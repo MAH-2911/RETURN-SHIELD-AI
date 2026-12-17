@@ -54,13 +54,14 @@ class VisualEvidenceAgent(BaseSpecialistAgent):
 
         for ev in evidence_docs:
             ev_cat = ev.get("evidence_category", "auto")
+            ocr_enabled = bool((context.get("runtime_config") or {}).get("enable_ocr", True))
             # Prefer live disk re-analysis when file exists; otherwise use persisted CV metadata
             disk_path = Path(ev.get("storage_path", "")) if ev.get("storage_path") else None
             if disk_path and disk_path.exists():
                 analysis = analyze_image_evidence(
                     disk_path,
                     reference_path=ref_img_path,
-                    enable_ocr=True,
+                    enable_ocr=ocr_enabled,
                     evidence_category=ev_cat,
                 )
                 # Refresh persisted OCR/CV metadata in MongoDB if previously missing or fallback

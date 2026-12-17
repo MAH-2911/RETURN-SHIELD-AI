@@ -5,10 +5,15 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pymongo.database import Database
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_investigator_or_admin
 from app.audit.logger import record_audit_event
 from app.core.config import get_settings
-from app.cv.evidence import analyze_image_evidence, ensure_catalog_reference_image, find_duplicate_evidence
+from app.cv.evidence import (
+    analyze_image_evidence,
+    ensure_catalog_reference_image,
+    find_duplicate_evidence,
+    validate_and_inspect_image_bytes,
+)
 from app.database.mongodb import get_database, serialize_doc
 from app.schemas.domain import EvidenceNoteUpdate
 
@@ -23,7 +28,7 @@ ALLOWED_EVIDENCE_CATEGORIES = {"auto", "product_evidence", "receipt_invoice", "s
 @router.get("/{claim_id}")
 def list_evidence_for_claim(
     claim_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     claim = db["return_claims"].find_one({"claim_id": claim_id})
@@ -43,7 +48,7 @@ async def upload_evidence(
     analyst_note: str = Form(default=""),
     evidence_category: str = Form(default="auto"),
     file: UploadFile = File(...),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     claim = db["return_claims"].find_one({"claim_id": claim_id})
@@ -51,28 +56,23 @@ async def upload_evidence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
 
     orig_name = Path(file.filename or "evidence.png").name
-    ext = Path(orig_name).suffix.lower()
-    if ext not in ALLOWED_EXTENSIONS or (file.content_type and file.content_type.lower() not in ALLOWED_CONTENT_TYPES):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}.",
-        )
-
     settings = get_settings()
-    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     raw = await file.read()
-    if not raw:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
-    if len(raw) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds maximum size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+    try:
+        fmt, canonical_mime, _w, _h = validate_and_inspect_image_bytes(
+            raw, max_upload_mb=settings.MAX_UPLOAD_SIZE_MB
         )
+    except OverflowError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
+    ext_for_fmt = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp", "BMP": ".bmp"}.get(fmt, ".png")
+    safe_stem = Path(orig_name).stem.replace(" ", "_") or "evidence"
     ev_id = f"EVD-{uuid4().hex[:8].upper()}"
     upload_dir = Path(settings.UPLOAD_DIR)
     upload_dir.mkdir(parents=True, exist_ok=True)
-    safe_filename = f"{ev_id}_{orig_name.replace(' ', '_')}"
+    safe_filename = f"{ev_id}_{safe_stem}{ext_for_fmt}"
     dest_path = upload_dir / safe_filename
     dest_path.write_bytes(raw)
 
@@ -109,8 +109,9 @@ async def upload_evidence(
     doc = {
         "evidence_id": ev_id,
         "claim_id": claim_id,
-        "filename": orig_name,
-        "content_type": file.content_type or "image/png",
+        "filename": f"{safe_stem}{ext_for_fmt}",
+        "content_type": canonical_mime,
+        "verified_format": fmt,
         "evidence_category": safe_category,
         "storage_path": str(dest_path),
         "sha256": analysis["sha256"],
@@ -146,10 +147,21 @@ async def upload_evidence(
 
 
 @router.get("/file/{evidence_id}")
-def get_evidence_image_file(evidence_id: str, db: Database = Depends(get_database)):
+def get_evidence_image_file(
+    evidence_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
     ev = db["evidence"].find_one({"evidence_id": evidence_id})
     if not ev or not ev.get("storage_path"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence file not found.")
+    if current_user.get("role") == "Delivery Agent":
+        claim = db["return_claims"].find_one({"claim_id": ev.get("claim_id")})
+        if not claim or claim.get("assigned_delivery_agent_id") != current_user.get("user_code"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied to evidence file for unassigned claim.",
+            )
     fpath = Path(ev["storage_path"])
     if not fpath.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File missing on disk.")
@@ -160,7 +172,7 @@ def get_evidence_image_file(evidence_id: str, db: Database = Depends(get_databas
 def update_evidence_note(
     evidence_id: str,
     payload: EvidenceNoteUpdate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     ev = db["evidence"].find_one({"evidence_id": evidence_id})

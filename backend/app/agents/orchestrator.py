@@ -9,7 +9,10 @@ from app.agents.ag04_behavioral import BehavioralAnalysisAgent
 from app.agents.ag05_risk import RiskIntelligenceAgent
 from app.agents.ag06_policy import PolicyRecommendationAgent
 from app.agents.ag07_explanation import ExplanationAgent
+from app.api.routes.events import publish_workflow_event
 from app.audit.logger import record_audit_event
+from app.core.config import resolve_runtime_config
+from app.core.workflow import record_workflow_status_change
 
 
 def get_active_policy(db: Database) -> dict[str, Any]:
@@ -60,11 +63,47 @@ def run_full_investigation(
 
     inv_id = f"INV-{uuid4().hex[:8].upper()}"
     started_at = datetime.now(timezone.utc)
+    orig_status = str(claim.get("status") or "NEW")
+    already_forwarded = bool(claim.get("forwarded_to_supervisor", False)) and orig_status in (
+        "AWAITING_DELIVERY_AGENT_FEEDBACK",
+        "READY_FOR_SUPERVISOR_REVIEW",
+    )
 
     if persist:
-        db["return_claims"].update_one(
-            {"claim_id": claim_id},
-            {"$set": {"status": "In Investigation", "updated_at": started_at}},
+        if not already_forwarded:
+            db["return_claims"].update_one(
+                {"claim_id": claim_id},
+                {
+                    "$set": {
+                        "status": "INVESTIGATION_IN_PROGRESS",
+                        "investigation_status": "in_progress",
+                        "updated_at": started_at,
+                    }
+                },
+            )
+            record_workflow_status_change(
+                db,
+                claim_id=claim_id,
+                from_status=orig_status,
+                to_status="INVESTIGATION_IN_PROGRESS",
+                actor={"user_code": actor_id, "email": actor_email},
+                reason=f"7-agent investigation {inv_id} initiated.",
+                is_synthetic=bool(claim.get("is_synthetic", False)),
+            )
+            publish_workflow_event(
+                "investigation_started",
+                claim_id,
+                claim_status="INVESTIGATION_IN_PROGRESS",
+                assigned_delivery_agent_id=claim.get("assigned_delivery_agent_id"),
+            )
+        record_audit_event(
+            db,
+            actor_id=actor_id,
+            actor_email=actor_email,
+            event_type="INVESTIGATION_STARTED",
+            record_ref=claim_id,
+            details={"investigation_id": inv_id},
+            is_synthetic=bool(claim.get("is_synthetic", False)),
         )
 
     context: dict[str, Any] = {
@@ -76,6 +115,7 @@ def run_full_investigation(
         "order": order,
         "product": product,
         "policy": policy,
+        "runtime_config": resolve_runtime_config(db),
         "upstream_outputs": {},
         "all_findings": [],
     }
@@ -121,10 +161,7 @@ def run_full_investigation(
     confidence = float(assessment.get("confidence", 0.5))
     completeness = float(assessment.get("data_completeness", 0.0))
 
-    new_status = (
-        "Escalated to Supervisor" if risk_category == "Critical"
-        else "Pending Analyst Review"
-    )
+    new_status = "INVESTIGATION_COMPLETED"
     completed_at = datetime.now(timezone.utc)
 
     investigation_doc = {
@@ -141,6 +178,11 @@ def run_full_investigation(
         "confidence": confidence,
         "data_completeness": completeness,
         "summary": expl_out.get("executive_summary", ""),
+        "explanation_source": expl_out.get("explanation_source", "deterministic_fallback"),
+        "llm_provider": expl_out.get("llm_provider", "none"),
+        "llm_model": expl_out.get("llm_model", ""),
+        "llm_error": expl_out.get("llm_error"),
+        "structured_explanation": expl_out.get("structured_explanation"),
         "findings": context["all_findings"],
         "policy_evaluation": policy_out,
         "timeline": timeline,
@@ -157,19 +199,41 @@ def run_full_investigation(
                 "is_synthetic": bool(claim.get("is_synthetic", False)),
             })
         db["investigations"].insert_one(dict(investigation_doc))
+        final_inv_status = orig_status if already_forwarded else new_status
+        claim_update_fields = {
+            "risk_score": composite_score,
+            "risk_category": risk_category,
+            "confidence": confidence,
+            "data_completeness": completeness,
+            "latest_investigation_id": inv_id,
+            "updated_at": completed_at,
+        }
+        if not already_forwarded:
+            claim_update_fields.update({
+                "status": new_status,
+                "investigation_status": "completed",
+                "forwarded_to_supervisor": False,
+                "supervisor_review_status": "pending",
+            })
         db["return_claims"].update_one(
             {"claim_id": claim_id},
-            {
-                "$set": {
-                    "risk_score": composite_score,
-                    "risk_category": risk_category,
-                    "confidence": confidence,
-                    "data_completeness": completeness,
-                    "latest_investigation_id": inv_id,
-                    "status": new_status,
-                    "updated_at": completed_at,
-                }
-            },
+            {"$set": claim_update_fields},
+        )
+        if not already_forwarded:
+            record_workflow_status_change(
+                db,
+                claim_id=claim_id,
+                from_status="INVESTIGATION_IN_PROGRESS",
+                to_status=new_status,
+                actor={"user_code": actor_id, "email": actor_email},
+                reason=f"7-agent investigation {inv_id} completed.",
+                is_synthetic=bool(claim.get("is_synthetic", False)),
+            )
+        publish_workflow_event(
+            "investigation_completed",
+            claim_id,
+            claim_status=final_inv_status,
+            assigned_delivery_agent_id=claim.get("assigned_delivery_agent_id"),
         )
         if risk_category in ("High", "Critical"):
             db["notifications"].insert_one({
@@ -182,6 +246,20 @@ def run_full_investigation(
                 "created_at": completed_at,
             })
 
+        record_audit_event(
+            db,
+            actor_id=actor_id,
+            actor_email=actor_email,
+            event_type="INVESTIGATION_COMPLETED",
+            record_ref=claim_id,
+            details={
+                "investigation_id": inv_id,
+                "composite_score": composite_score,
+                "risk_category": risk_category,
+                "agents_run": len(execution_records),
+            },
+            is_synthetic=bool(claim.get("is_synthetic", False)),
+        )
         record_audit_event(
             db,
             actor_id=actor_id,

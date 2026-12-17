@@ -40,6 +40,7 @@ export function DashboardPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard', windowDays],
     queryFn: () => apiFetch<DashboardResponse>(`/analytics/dashboard?window_days=${windowDays}`),
+    refetchInterval: 15000,
   })
 
   if (isLoading) return <LoadingPanel label="Loading dashboard metrics from MongoDB..." />

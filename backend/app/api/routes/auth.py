@@ -1,12 +1,13 @@
 from datetime import datetime, timezone
+import hashlib
 from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.database import Database
 from app.api.deps import get_current_user
 from app.audit.logger import record_audit_event
 from app.core.config import get_settings
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, resolve_access_status, verify_password
 from app.database.mongodb import get_database, serialize_doc
-from app.schemas.auth import LoginRequest, TokenResponse, UserPublic
+from app.schemas.auth import LoginRequest, TokenResponse, UserPublic, VerifyEmailRequest
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -20,6 +21,10 @@ def _to_user_public(doc: dict) -> UserPublic:
         email=s["email"],
         role=s["role"],
         is_active=s.get("is_active", True),
+        email_verified=bool(s.get("email_verified", s.get("role") != "Delivery Agent")),
+        access_status=resolve_access_status(s),  # type: ignore[arg-type]
+        access_updated_at=s.get("access_updated_at"),
+        access_updated_by=s.get("access_updated_by"),
         last_login=s.get("last_login"),
         created_at=s["created_at"],
     )
@@ -33,10 +38,10 @@ def login(payload: LoginRequest, db: Database = Depends(get_database)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
-    if not user.get("is_active", False):
+    if resolve_access_status(user) == "denied" or not user.get("is_active", False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is deactivated. Contact System Administrator.",
+            detail="Access denied by administrator. Your account is currently restricted.",
         )
 
     now = datetime.now(timezone.utc)
@@ -50,6 +55,7 @@ def login(payload: LoginRequest, db: Database = Depends(get_database)):
         "email": user["email"],
         "role": user["role"],
         "full_name": user["full_name"],
+        "token_version": int(user.get("token_version", 0)),
     })
 
     record_audit_event(
@@ -70,16 +76,7 @@ def login(payload: LoginRequest, db: Database = Depends(get_database)):
 
 @router.get("/me", response_model=UserPublic)
 def me(current_user: dict = Depends(get_current_user)):
-    return UserPublic(
-        id=current_user.get("_id", ""),
-        user_code=current_user["user_code"],
-        full_name=current_user["full_name"],
-        email=current_user["email"],
-        role=current_user["role"],
-        is_active=current_user.get("is_active", True),
-        last_login=current_user.get("last_login"),
-        created_at=current_user["created_at"],
-    )
+    return _to_user_public(current_user)
 
 
 @router.post("/logout")
@@ -96,3 +93,67 @@ def logout(
         details={},
     )
     return {"message": "Logged out cleanly."}
+
+
+@router.post("/verify-email")
+def verify_employee_email(payload: VerifyEmailRequest, db: Database = Depends(get_database)):
+    raw_token = payload.token.strip()
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+
+    tok = db["email_verification_tokens"].find_one({"token_hash": token_hash})
+    if not tok:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email verification token.")
+    if tok.get("used") is True:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This email verification link has already been used.")
+
+    expires_at = tok.get("expires_at")
+    if isinstance(expires_at, datetime):
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= now:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This email verification link has expired. Ask an Administrator to resend verification.",
+            )
+
+    claimed = db["email_verification_tokens"].find_one_and_update(
+        {"_id": tok["_id"], "used": False},
+        {"$set": {"used": True, "used_at": now}},
+    )
+    if claimed is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This email verification link has already been used.")
+
+    user_code = tok["user_code"]
+    target_email = str(tok["email"]).strip().lower()
+    user = db["users"].find_one({"user_code": user_code})
+    if not user or str(user.get("email") or "").strip().lower() != target_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Verification token does not match the employee's current email address.",
+        )
+
+    db["users"].update_one(
+        {"user_code": user_code, "email": target_email},
+        {"$set": {"email_verified": True, "email_verified_at": now}},
+    )
+
+    record_audit_event(
+        db,
+        actor_id=user_code,
+        actor_email=target_email,
+        event_type="EMPLOYEE_EMAIL_VERIFIED",
+        record_ref=user_code,
+        details={
+            "verification_id": tok.get("verification_id"),
+            "email": target_email,
+            "verified_at": now.isoformat(),
+        },
+    )
+    return {
+        "verified": True,
+        "user_code": user_code,
+        "email": target_email,
+        "verified_at": now.isoformat(),
+        "message": f"Email address {target_email} is now verified for account {user_code}.",
+    }

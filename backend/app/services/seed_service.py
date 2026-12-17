@@ -1,15 +1,20 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 from PIL import Image, ImageDraw
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 from app.agents.orchestrator import run_full_investigation
 from app.audit.logger import record_audit_event
 from app.core.config import get_settings
 from app.core.security import hash_password
+from app.core.workflow import migrate_legacy_workflow_data
 from app.cv.evidence import analyze_image_evidence, ensure_catalog_reference_image
 from app.database.mongodb import ensure_indexes
+
+logger = logging.getLogger(__name__)
 
 
 def _create_synthetic_evidence_image(path: Path, title: str, variant: str = "match") -> Path:
@@ -47,7 +52,8 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "users", "customers", "orders", "products", "return_claims",
             "evidence", "investigations", "agent_executions", "risk_assessments",
             "fraud_relationships", "policies", "analyst_decisions", "audit_logs",
-            "notifications", "model_metadata",
+            "notifications", "model_metadata", "system_config", "email_deliveries",
+            "delivery_feedback", "supervisor_decisions", "assignment_history",
         ]:
             db[name].delete_many({})
 
@@ -92,8 +98,35 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "password_hash": hash_password("Analyst@1234"),
             "role": "Fraud Analyst",
             "is_active": True,
+            "email_verified": True,
             "last_login": now - timedelta(days=1),
             "created_at": now - timedelta(days=210),
+        },
+        {
+            "user_code": "USR-DLV-01",
+            "full_name": "Vikramjeet Verma",
+            "email": "delivery.pune01@returnshield.in",
+            "password_hash": hash_password("Delivery@1234"),
+            "role": "Delivery Agent",
+            "is_active": True,
+            "email_verified": True,
+            "access_status": "allowed",
+            "token_version": 0,
+            "last_login": None,
+            "created_at": now - timedelta(days=120),
+        },
+        {
+            "user_code": "USR-DLV-02",
+            "full_name": "Karan Deshmukh",
+            "email": "delivery.unverified@returnshield.in",
+            "password_hash": hash_password("Delivery@1234"),
+            "role": "Delivery Agent",
+            "is_active": True,
+            "email_verified": False,
+            "access_status": "allowed",
+            "token_version": 0,
+            "last_login": None,
+            "created_at": now - timedelta(days=90),
         },
     ]
     db["users"].insert_many(users)
@@ -390,6 +423,7 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "courier_inbound_weight_grams": None,
             "status": "Pending Analyst Review",
             "assigned_analyst": "ananya.sharma@returnshield.in",
+            "assigned_delivery_agent_id": "USR-DLV-01",
             "created_at": now - timedelta(hours=12),
             "updated_at": now - timedelta(hours=12),
             "is_synthetic": True,
@@ -562,20 +596,76 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             actor_email="ananya.sharma@returnshield.in",
             persist=True,
         )
-        # Preserve closed statuses for historical cases
-        if orig_status in ("Approved Legitimate", "Confirmed Fraud", "Closed Inconclusive", "Awaiting Evidence", "Escalated to Supervisor"):
-            db["return_claims"].update_one({"claim_id": cid}, {"$set": {"status": orig_status}})
+        # Preserve closed / forwarded showcase states cleanly
+        if orig_status in ("Approved Legitimate", "ACCEPTED"):
+            db["return_claims"].update_one(
+                {"claim_id": cid},
+                {"$set": {"status": "ACCEPTED", "forwarded_to_supervisor": True, "supervisor_review_status": "accepted", "delivery_feedback_status": "submitted", "delivery_feedback_locked": True}},
+            )
+        elif orig_status in ("Confirmed Fraud", "REJECTED"):
+            db["return_claims"].update_one(
+                {"claim_id": cid},
+                {"$set": {"status": "REJECTED", "forwarded_to_supervisor": True, "supervisor_review_status": "rejected", "delivery_feedback_status": "submitted", "delivery_feedback_locked": True}},
+            )
+        elif orig_status == "Escalated to Supervisor":
+            db["return_claims"].update_one(
+                {"claim_id": cid},
+                {"$set": {"status": "AWAITING_DELIVERY_AGENT_FEEDBACK", "forwarded_to_supervisor": True, "investigation_status": "forwarded", "supervisor_review_status": "awaiting_feedback"}},
+            )
 
-    # 11. Seed historical analyst decisions
-    db["analyst_decisions"].insert_many([
+    # 11. Seed historical supervisor decisions & operational delivery feedback
+    db["delivery_feedback"].insert_many([
+        {
+            "feedback_id": "DFB-2068-01",
+            "claim_id": "CLM-2068",
+            "delivery_agent_id": "USR-DLV-01",
+            "delivery_agent_name": "Vikramjeet Verma",
+            "inspection_status": "Item Condition Verified",
+            "product_condition": "Intact / Unused",
+            "packaging_condition": "Factory Sealed",
+            "tampering_or_usage_flag": "None",
+            "observations": "Shoe box factory seal intact; returned size UK 9 verified.",
+            "evidence_ids": [],
+            "remarks": "Clean doorstep return intake.",
+            "is_active": True,
+            "version": 1,
+            "is_update": False,
+            "submitted_at": now - timedelta(hours=4),
+            "updated_at": now - timedelta(hours=4),
+        },
+        {
+            "feedback_id": "DFB-1640-01",
+            "claim_id": "CLM-1640",
+            "delivery_agent_id": "USR-DLV-01",
+            "delivery_agent_name": "Vikramjeet Verma",
+            "inspection_status": "Mismatch / Missing Suspected",
+            "product_condition": "Missing Parts / Empty",
+            "packaging_condition": "Opened / Resealed",
+            "tampering_or_usage_flag": "Tampered Seal",
+            "observations": "Outer carton resealed with non-OEM tape; empty internal tray.",
+            "evidence_ids": [],
+            "remarks": "Flagged at Pune intake hub.",
+            "is_active": True,
+            "version": 1,
+            "is_update": False,
+            "submitted_at": now - timedelta(days=57),
+            "updated_at": now - timedelta(days=57),
+        },
+    ])
+    seed_decisions = [
         {
             "decision_id": "DEC-2068-01",
             "claim_id": "CLM-2068",
-            "analyst_id": "USR-ANANYA-04",
-            "analyst_name": "Ananya Sharma",
-            "analyst_email": "ananya.sharma@returnshield.in",
-            "decision": "Mark as Legitimate Return",
-            "notes": "Verified shoe size mismatch; 92%+ visual match and clean customer history.",
+            "supervisor_id": "USR-VIKRAM-01",
+            "supervisor_name": "Vikram Nair",
+            "supervisor_email": "vikram.nair@returnshield.in",
+            "analyst_id": "USR-VIKRAM-01",
+            "analyst_name": "Vikram Nair (Supervisor)",
+            "analyst_email": "vikram.nair@returnshield.in",
+            "action": "ACCEPTED",
+            "decision": "ACCEPTED",
+            "notes": "Verified shoe size mismatch; clean visual match & intact delivery feedback.",
+            "justification": "Verified shoe size mismatch; clean visual match & intact delivery feedback.",
             "ground_truth_label": "Legitimate Return",
             "decided_at": now - timedelta(hours=3),
             "is_synthetic": True,
@@ -583,16 +673,24 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
         {
             "decision_id": "DEC-1640-01",
             "claim_id": "CLM-1640",
+            "supervisor_id": "USR-VIKRAM-01",
+            "supervisor_name": "Vikram Nair",
+            "supervisor_email": "vikram.nair@returnshield.in",
             "analyst_id": "USR-VIKRAM-01",
-            "analyst_name": "Vikram Nair",
+            "analyst_name": "Vikram Nair (Supervisor)",
             "analyst_email": "vikram.nair@returnshield.in",
-            "decision": "Confirm Fraud After Review",
-            "notes": "Warehouse physical inspection confirmed empty dummy chassis returned.",
+            "action": "REJECTED",
+            "decision": "REJECTED",
+            "notes": "Warehouse & delivery inspection confirmed empty dummy chassis returned.",
+            "justification": "Warehouse & delivery inspection confirmed empty dummy chassis returned.",
             "ground_truth_label": "Confirmed Fraud",
             "decided_at": now - timedelta(days=56),
             "is_synthetic": True,
         },
-    ])
+    ]
+    db["supervisor_decisions"].insert_many([dict(d) for d in seed_decisions])
+    db["analyst_decisions"].insert_many([dict(d) for d in seed_decisions])
+    migrate_legacy_workflow_data(db)
 
     record_audit_event(
         db,
@@ -612,3 +710,112 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
         "orders": len(orders),
         "claims": len(claims_seed),
     }
+
+
+def ensure_initial_admin(db: Database) -> dict[str, Any]:
+    """Create the single designated 'admin' user once from ADMIN_* environment variables."""
+    settings = get_settings()
+    admin_name = settings.ADMIN_NAME.strip()
+    admin_email = settings.ADMIN_EMAIL.strip().lower()
+    admin_password = settings.ADMIN_PASSWORD
+
+    if not admin_name or not admin_email or not admin_password:
+        return {"created": False, "reason": "ADMIN_* environment variables not configured"}
+
+    existing_admin = db["users"].find_one({"role": "admin"}, {"password_hash": 0})
+    if existing_admin is not None:
+        return {
+            "created": False,
+            "reason": "Admin account already exists",
+            "user_code": existing_admin.get("user_code"),
+        }
+
+    existing_email = db["users"].find_one({"email": admin_email}, {"password_hash": 0})
+    if existing_email is not None:
+        logger.warning(
+            "Skipping initial admin creation: configured ADMIN_EMAIL (%s) already belongs to %s.",
+            admin_email,
+            existing_email.get("user_code"),
+        )
+        return {
+            "created": False,
+            "reason": "Configured ADMIN_EMAIL already belongs to an existing user",
+            "user_code": existing_email.get("user_code"),
+        }
+
+    now = datetime.now(timezone.utc)
+    user_code = "USR-ROOT-ADMIN"
+    if db["users"].find_one({"user_code": user_code}, {"_id": 1}) is not None:
+        user_code = f"USR-ADMIN-{uuid4().hex[:6].upper()}"
+
+    doc = {
+        "user_code": user_code,
+        "full_name": admin_name,
+        "email": admin_email,
+        "password_hash": hash_password(admin_password),
+        "role": "admin",
+        "is_active": True,
+        "access_status": "allowed",
+        "token_version": 0,
+        "last_login": None,
+        "created_at": now,
+    }
+    try:
+        db["users"].insert_one(doc)
+    except DuplicateKeyError:
+        return {"created": False, "reason": "Admin account already exists"}
+
+    record_audit_event(
+        db,
+        actor_id=user_code,
+        actor_email=admin_email,
+        event_type="ADMIN_ACCOUNT_INITIALIZED",
+        record_ref=user_code,
+        details={"role": "admin"},
+    )
+    logger.info("Initialized designated admin user %s (%s).", user_code, admin_email)
+    return {"created": True, "user_code": user_code, "email": admin_email, "role": "admin"}
+
+
+def ensure_delivery_agents(db: Database) -> dict[str, Any]:
+    """Ensure baseline Delivery Agent records exist without altering existing claims or users."""
+    if db["users"].count_documents({"role": "Delivery Agent"}) > 0:
+        return {"created": False, "reason": "Delivery Agent records already exist"}
+
+    now = datetime.now(timezone.utc)
+    agents = [
+        {
+            "user_code": "USR-DLV-01",
+            "full_name": "Vikramjeet Verma",
+            "email": "delivery.pune01@returnshield.in",
+            "password_hash": hash_password("Delivery@1234"),
+            "role": "Delivery Agent",
+            "is_active": True,
+            "email_verified": True,
+            "access_status": "allowed",
+            "token_version": 0,
+            "last_login": None,
+            "created_at": now,
+        },
+        {
+            "user_code": "USR-DLV-02",
+            "full_name": "Karan Deshmukh",
+            "email": "delivery.unverified@returnshield.in",
+            "password_hash": hash_password("Delivery@1234"),
+            "role": "Delivery Agent",
+            "is_active": True,
+            "email_verified": False,
+            "access_status": "allowed",
+            "token_version": 0,
+            "last_login": None,
+            "created_at": now,
+        },
+    ]
+    created_codes = []
+    for ag in agents:
+        try:
+            db["users"].insert_one(ag)
+            created_codes.append(ag["user_code"])
+        except DuplicateKeyError:
+            pass
+    return {"created": bool(created_codes), "user_codes": created_codes}

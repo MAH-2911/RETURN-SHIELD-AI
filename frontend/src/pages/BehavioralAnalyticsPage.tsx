@@ -29,6 +29,7 @@ export function BehavioralAnalyticsPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['behavioral-analytics'],
     queryFn: () => apiFetch<BehavioralCohortResponse>('/analytics/behavioral'),
+    refetchInterval: 15000,
   })
 
   if (isLoading) return <LoadingPanel label="Running Scikit-learn Isolation Forest cohort analysis..." />

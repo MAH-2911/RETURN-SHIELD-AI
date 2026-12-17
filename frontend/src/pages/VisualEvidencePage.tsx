@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Upload } from 'lucide-react'
-import { apiFetch, getApiBase } from '@/api/client'
+import { apiFetch } from '@/api/client'
+import { AuthImage } from '@/components/AuthImage'
 import { ErrorBanner, LoadingPanel } from '@/components/RiskBadge'
 import { formatDateTimeIST } from '@/utils/format'
 import type { EvidenceRecord, ReturnClaim } from '@/types/api'
@@ -162,8 +163,8 @@ export function VisualEvidencePage() {
               <div className="relative rounded-sm overflow-hidden border border-border bg-surface-secondary h-72 flex items-center justify-center">
                 {activeEvidence ? (
                   <>
-                    <img
-                      src={`${getApiBase()}/evidence/file/${activeEvidence.evidence_id}`}
+                    <AuthImage
+                      path={`/evidence/file/${activeEvidence.evidence_id}`}
                       alt={activeEvidence.filename}
                       className="w-full h-full object-contain"
                     />
@@ -229,8 +230,8 @@ export function VisualEvidencePage() {
                 </span>
               </header>
               <div className="rounded-sm overflow-hidden border border-border bg-surface-secondary h-72 flex items-center justify-center">
-                <img
-                  src={`${getApiBase()}/products/${sku}/reference-image`}
+                <AuthImage
+                  path={`/products/${sku}/reference-image`}
                   alt={`Reference catalog image for ${sku}`}
                   className="w-full h-full object-contain"
                 />

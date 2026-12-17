@@ -91,6 +91,7 @@ def run_isolation_forest_scoring(
     category: str = "Consumer Electronics",
     min_orders_baseline: int = 3,
     high_value_inr: float = 10000.0,
+    use_isolation_forest: bool = True,
 ) -> dict[str, Any]:
     all_customers = list(db["customers"].find({}, {"customer_id": 1, "full_name": 1}))
     metrics_list: list[dict[str, Any]] = []
@@ -146,7 +147,7 @@ def run_isolation_forest_scoring(
     is_anomaly = False
     model_executed = False
 
-    if len(feature_rows) >= 6:
+    if use_isolation_forest and len(feature_rows) >= 6:
         X = np.array(feature_rows, dtype=float)
         clf = IsolationForest(
             n_estimators=100,

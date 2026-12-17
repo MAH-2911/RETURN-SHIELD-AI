@@ -24,10 +24,19 @@ interface SystemSettingsResponse {
   }
   agents_and_models: {
     llm_provider: string
+    llm_model?: string
     llm_configured: boolean
+    gemini_api_key_configured?: boolean
+    smtp_configured?: boolean
+    smtp_host?: string
+    smtp_port?: number
+    smtp_use_tls?: boolean
     deterministic_fallback: boolean
     tesseract_ocr_available: boolean
     tesseract_version?: string | null
+    enable_ocr?: boolean
+    enable_isolation_forest?: boolean
+    rate_limit_rpm?: number
     active_thresholds: Record<string, number>
     active_weights: Record<string, number>
   }
@@ -51,9 +60,14 @@ interface SystemSettingsResponse {
 export function SystemSettingsPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
-  const isAdmin = user?.role === 'System Administrator'
+  const isAdmin = user?.role === 'admin' || user?.role === 'System Administrator'
   const [highMin, setHighMin] = useState(60)
   const [critMin, setCritMin] = useState(80)
+  const [llmProvider, setLlmProvider] = useState('none')
+  const [llmModel, setLlmModel] = useState('gemini-3.5-flash-lite')
+  const [rateLimitRpm, setRateLimitRpm] = useState(240)
+  const [enableOcr, setEnableOcr] = useState(true)
+  const [enableIsolationForest, setEnableIsolationForest] = useState(true)
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
 
   const { data, isLoading, error } = useQuery({
@@ -66,6 +80,13 @@ export function SystemSettingsPage() {
       setHighMin(data.agents_and_models.active_thresholds.high_risk_min ?? 60)
       setCritMin(data.agents_and_models.active_thresholds.critical_risk_min ?? 80)
     }
+    if (data?.agents_and_models) {
+      setLlmProvider(data.agents_and_models.llm_provider || 'none')
+      setLlmModel(data.agents_and_models.llm_model || 'gemini-3.5-flash-lite')
+      setRateLimitRpm(data.agents_and_models.rate_limit_rpm ?? 240)
+      setEnableOcr(data.agents_and_models.enable_ocr ?? true)
+      setEnableIsolationForest(data.agents_and_models.enable_isolation_forest ?? true)
+    }
   }, [data])
 
   const saveSettingsMutation = useMutation({
@@ -75,10 +96,15 @@ export function SystemSettingsPage() {
         body: JSON.stringify({
           high_risk_min: Number(highMin),
           critical_risk_min: Number(critMin),
+          llm_provider: llmProvider,
+          llm_model: llmModel,
+          rate_limit_rpm: Number(rateLimitRpm),
+          enable_ocr: enableOcr,
+          enable_isolation_forest: enableIsolationForest,
         }),
       }),
     onSuccess: () => {
-      setSaveMsg('System thresholds updated in MongoDB & logged to Audit Trail.')
+      setSaveMsg('System thresholds & runtime settings updated in MongoDB & logged to Audit Trail.')
       queryClient.invalidateQueries({ queryKey: ['system-settings'] })
       queryClient.invalidateQueries({ queryKey: ['policies'] })
     },
@@ -127,7 +153,25 @@ export function SystemSettingsPage() {
             <div className="flex justify-between py-gutter-xs border-b border-border">
               <dt className="text-text-secondary">AG-07 LLM Adapter</dt>
               <dd className="font-mono">
-                {data.agents_and_models.llm_configured ? data.agents_and_models.llm_provider : 'Deterministic Template Fallback'}
+                {data.agents_and_models.llm_configured
+                  ? `${data.agents_and_models.llm_provider} (${data.agents_and_models.llm_model || 'gemini-3.5-flash-lite'})`
+                  : `${data.agents_and_models.llm_provider} · Deterministic Template Fallback`}
+              </dd>
+            </div>
+            <div className="flex justify-between py-gutter-xs border-b border-border">
+              <dt className="text-text-secondary">GEMINI_API_KEY Status</dt>
+              <dd className="font-mono">
+                {data.agents_and_models.gemini_api_key_configured
+                  ? 'Configured in local .env (hidden)'
+                  : 'Not Configured (fallback active)'}
+              </dd>
+            </div>
+            <div className="flex justify-between py-gutter-xs border-b border-border">
+              <dt className="text-text-secondary">SMTP Report Delivery</dt>
+              <dd className="font-mono">
+                {data.agents_and_models.smtp_configured
+                  ? `Configured (${data.agents_and_models.smtp_host}:${data.agents_and_models.smtp_port})`
+                  : 'Not Configured in .env'}
               </dd>
             </div>
             <div className="flex justify-between py-gutter-xs">
@@ -257,17 +301,78 @@ export function SystemSettingsPage() {
               className="rounded-sm border-border text-body-md tabular-nums disabled:bg-surface-secondary"
             />
           </label>
-          <button
-            type="button"
-            disabled={!isAdmin || saveSettingsMutation.isPending}
-            onClick={() => {
-              setSaveMsg(null)
-              saveSettingsMutation.mutate()
-            }}
-            className="px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover disabled:opacity-50"
-          >
-            {saveSettingsMutation.isPending ? 'Saving...' : 'Save Thresholds'}
-          </button>
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="text-label-md font-label text-text-primary">API Rate Limit (RPM)</span>
+            <input
+              type="number"
+              min={30}
+              max={2000}
+              disabled={!isAdmin}
+              value={rateLimitRpm}
+              onChange={(e) => setRateLimitRpm(Number(e.target.value))}
+              className="rounded-sm border-border text-body-md tabular-nums disabled:bg-surface-secondary"
+            />
+          </label>
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="text-label-md font-label text-text-primary">AG-07 LLM Provider</span>
+            <select
+              disabled={!isAdmin}
+              value={llmProvider}
+              onChange={(e) => setLlmProvider(e.target.value)}
+              className="rounded-sm border-border text-body-md disabled:bg-surface-secondary"
+            >
+              <option value="none">none (Deterministic Fallback)</option>
+              <option value="gemini">gemini (Google Gemini API)</option>
+              <option value="openai">openai (OpenAI-Compatible)</option>
+              <option value="openrouter">openrouter (OpenRouter)</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="text-label-md font-label text-text-primary">Configured LLM Model</span>
+            <input
+              type="text"
+              disabled={!isAdmin}
+              value={llmModel}
+              onChange={(e) => setLlmModel(e.target.value)}
+              placeholder="gemini-3.5-flash-lite"
+              className="rounded-sm border-border text-body-md font-mono disabled:bg-surface-secondary"
+            />
+          </label>
+          <div className="flex flex-col gap-gutter-xs">
+            <label className="inline-flex items-center gap-gutter-xs text-body-sm text-text-primary">
+              <input
+                type="checkbox"
+                disabled={!isAdmin}
+                checked={enableOcr}
+                onChange={(e) => setEnableOcr(e.target.checked)}
+                className="rounded-xs border-border"
+              />
+              <span>Enable Tesseract OCR</span>
+            </label>
+            <label className="inline-flex items-center gap-gutter-xs text-body-sm text-text-primary">
+              <input
+                type="checkbox"
+                disabled={!isAdmin}
+                checked={enableIsolationForest}
+                onChange={(e) => setEnableIsolationForest(e.target.checked)}
+                className="rounded-xs border-border"
+              />
+              <span>Enable Isolation Forest ML</span>
+            </label>
+          </div>
+          <div className="sm:col-span-3 flex justify-end">
+            <button
+              type="button"
+              disabled={!isAdmin || saveSettingsMutation.isPending}
+              onClick={() => {
+                setSaveMsg(null)
+                saveSettingsMutation.mutate()
+              }}
+              className="px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover disabled:opacity-50"
+            >
+              {saveSettingsMutation.isPending ? 'Saving...' : 'Save Thresholds & Runtime Settings'}
+            </button>
+          </div>
         </div>
         {saveMsg && (
           <p className="text-body-sm text-risk-low-text">{saveMsg}</p>

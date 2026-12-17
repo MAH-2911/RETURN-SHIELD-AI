@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, status
 from pymongo.database import Database
-from app.api.deps import get_current_user, require_supervisor_or_admin
+from app.api.deps import require_investigator_or_admin, require_supervisor_or_admin
 from app.audit.logger import record_audit_event
 from app.database.mongodb import get_database, serialize_doc
 from app.schemas.domain import PolicyCreate
@@ -11,7 +11,7 @@ router = APIRouter(prefix="/policies", tags=["Policy Management"])
 
 @router.get("")
 def list_policies(
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     docs = list(db["policies"].find().sort("effective_from", -1))
@@ -20,7 +20,7 @@ def list_policies(
 
 @router.get("/active")
 def get_active_policy_endpoint(
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
     doc = db["policies"].find_one({"is_active": True})

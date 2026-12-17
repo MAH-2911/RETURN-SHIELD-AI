@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpDown, Download, Plus, Search, UserPlus, X } from 'lucide-react'
 import { apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel, RiskBadge, StatusBadge } from '@/components/RiskBadge'
+import { useAuth } from '@/context/AuthContext'
+import { invalidateAllWorkflowQueries } from '@/hooks/useRealtimeSync'
 import { formatDateDDMMMYYYY, formatINR } from '@/utils/format'
 import type { ReturnClaim } from '@/types/api'
 
@@ -16,8 +18,10 @@ interface ClaimsListResponse {
 }
 
 export function ReturnClaimsPage() {
+  const { user } = useAuth()
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
+  const isAdmin = user?.role === 'admin' || user?.role === 'System Administrator'
 
   const [search, setSearch] = useState(searchParams.get('search') || '')
   const [riskFilter, setRiskFilter] = useState('all')
@@ -36,6 +40,7 @@ export function ReturnClaimsPage() {
   const [refundAmount, setRefundAmount] = useState('4999')
   const [inboundWeight, setInboundWeight] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const [assignWarning, setAssignWarning] = useState<string | null>(null)
 
   // Quick Customer + Order state
   const [newCustName, setNewCustName] = useState('')
@@ -64,6 +69,7 @@ export function ReturnClaimsPage() {
       if (statusFilter !== 'all') qs.set('status', statusFilter)
       return apiFetch<ClaimsListResponse>(`/claims?${qs.toString()}`)
     },
+    refetchInterval: 15000,
   })
 
   const { data: customersData } = useQuery({
@@ -83,15 +89,36 @@ export function ReturnClaimsPage() {
 
   const createClaimMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
-      apiFetch<ReturnClaim>('/claims', { method: 'POST', body: JSON.stringify(payload) }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['claims'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      apiFetch<ReturnClaim & { assignment_warning?: string; delivery_agent_name?: string }>('/claims', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (created) => {
+      invalidateAllWorkflowQueries(queryClient, created.claim_id)
       setShowCreateClaim(false)
       setReasonText('')
       setFormError(null)
+      setAssignWarning(
+        created.assignment_warning ||
+          (created.assigned_delivery_agent_id
+            ? `Claim ${created.claim_id} created and automatically assigned to Delivery Agent ${created.delivery_agent_name || created.assigned_delivery_agent_id}.`
+            : null)
+      )
     },
     onError: (err) => setFormError(err instanceof Error ? err.message : 'Failed to create claim'),
+  })
+
+  const adminAssignMutation = useMutation({
+    mutationFn: (claimId: string) =>
+      apiFetch(`/claims/${claimId}/assign-delivery-agent`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Admin assignment recovery for pending/ineligible claim.' }),
+      }),
+    onSuccess: () => {
+      invalidateAllWorkflowQueries(queryClient)
+      setAssignWarning('Eligible Delivery Agent assigned safely.')
+    },
+    onError: (err) => setAssignWarning(err instanceof Error ? err.message : 'Auto-assignment failed'),
   })
 
   const handleCreateClaim = (e: React.FormEvent) => {
@@ -230,6 +257,11 @@ export function ReturnClaimsPage() {
           {custOrderStatus}
         </div>
       )}
+      {assignWarning && (
+        <div className="p-gutter-sm rounded-sm bg-surface-secondary border border-border text-text-primary text-body-sm">
+          {assignWarning}
+        </div>
+      )}
 
       {/* Filter Bar */}
       <section className="bg-surface border border-border rounded p-gutter-md flex flex-wrap items-center gap-gutter-md">
@@ -271,13 +303,15 @@ export function ReturnClaimsPage() {
           className="rounded-sm border-border bg-surface text-body-md text-text-primary py-gutter-xs px-gutter-md focus:border-primary focus:ring-1 focus:ring-primary"
         >
           <option value="all">All Statuses</option>
-          <option value="Queued for Agent Scoring">Queued for Agent Scoring</option>
-          <option value="Pending Analyst Review">Pending Analyst Review</option>
-          <option value="Escalated to Supervisor">Escalated to Supervisor</option>
-          <option value="Awaiting Evidence">Awaiting Evidence</option>
-          <option value="Approved Legitimate">Approved Legitimate</option>
-          <option value="Confirmed Fraud">Confirmed Fraud</option>
-          <option value="Closed Inconclusive">Closed Inconclusive</option>
+          <option value="NEW">NEW</option>
+          <option value="DELIVERY_AGENT_ASSIGNED">DELIVERY_AGENT_ASSIGNED</option>
+          <option value="INVESTIGATION_IN_PROGRESS">INVESTIGATION_IN_PROGRESS</option>
+          <option value="INVESTIGATION_COMPLETED">INVESTIGATION_COMPLETED</option>
+          <option value="AWAITING_DELIVERY_AGENT_FEEDBACK">AWAITING_DELIVERY_AGENT_FEEDBACK</option>
+          <option value="READY_FOR_SUPERVISOR_REVIEW">READY_FOR_SUPERVISOR_REVIEW</option>
+          <option value="ADDITIONAL_INVESTIGATION_REQUIRED">ADDITIONAL_INVESTIGATION_REQUIRED</option>
+          <option value="ACCEPTED">ACCEPTED</option>
+          <option value="REJECTED">REJECTED</option>
         </select>
       </section>
 
@@ -315,6 +349,7 @@ export function ReturnClaimsPage() {
                       Risk <ArrowUpDown className="w-3 h-3" />
                     </button>
                   </th>
+                  <th className="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Delivery Agent</th>
                   <th className="px-gutter-md py-gutter-md text-label-sm font-label text-text-secondary uppercase">Status</th>
                 </tr>
               </thead>
@@ -338,6 +373,37 @@ export function ReturnClaimsPage() {
                     </td>
                     <td className="px-gutter-md py-gutter-md">
                       <RiskBadge category={clm.risk_category} score={clm.risk_score} />
+                    </td>
+                    <td className="px-gutter-md py-gutter-md text-body-sm">
+                      {clm.assigned_delivery_agent_id ? (
+                        <div>
+                          <div className="font-medium text-text-primary">
+                            {clm.delivery_agent_name || clm.assigned_delivery_agent_id}
+                          </div>
+                          {!clm.delivery_agent_eligible && isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => adminAssignMutation.mutate(clm.claim_id)}
+                              className="text-label-sm font-label text-risk-critical-text hover:underline"
+                            >
+                              Reassign Ineligible Agent
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-label-sm font-label text-risk-medium-text">delivery_assignment_pending</span>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => adminAssignMutation.mutate(clm.claim_id)}
+                              className="text-left text-label-sm font-label text-primary hover:underline"
+                            >
+                              Auto-Assign Agent
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-gutter-md py-gutter-md">
                       <StatusBadge status={clm.status} />
@@ -479,6 +545,10 @@ export function ReturnClaimsPage() {
                   className="rounded-sm border-border text-body-md tabular-nums"
                 />
               </label>
+
+              <div className="sm:col-span-2 p-gutter-sm rounded-sm bg-surface-secondary border border-border text-body-sm text-text-secondary">
+                Automatic Delivery Assignment: One active, email-verified Delivery Agent will be randomly and atomically assigned on submission.
+              </div>
 
               <label className="flex flex-col gap-gutter-xs sm:col-span-2">
                 <span className="font-label text-label-md text-text-primary">Detailed Claim Description *</span>
