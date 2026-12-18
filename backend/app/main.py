@@ -8,6 +8,7 @@ from app.api.routes import (
     analytics,
     audit_logs,
     auth,
+    chatbot,
     claims,
     customers,
     decisions,
@@ -61,6 +62,10 @@ async def lifespan(app: FastAPI):
         ensure_initial_admin(db)
         ensure_delivery_agents(db)
         migrate_legacy_workflow_data(db)
+        if get_settings().APP_ENV != "test":
+            from app.chatbot.ingestion import sync_default_knowledge_base
+            if db["chatbot_knowledge_documents"].count_documents({}) == 0:
+                sync_default_knowledge_base(db)
     except Exception:
         # Allow app startup even if DB connection is temporarily unavailable; /system/health reports status
         pass
@@ -128,6 +133,7 @@ def create_app() -> FastAPI:
         audit_logs,
         simulation,
         notifications,
+        chatbot,
         system,
     ]:
         app.include_router(router_mod.router, prefix=prefix)

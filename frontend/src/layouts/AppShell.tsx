@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Bell,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
@@ -87,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/audit-logs', label: 'Audit Logs', icon: History, hideForDeliveryAgent: true },
       { to: '/users', label: 'Employee Access Control', icon: Users, adminOnly: true },
+      { to: '/knowledge-base', label: 'Knowledge Base', icon: BookOpen, adminOnly: true },
       { to: '/settings', label: 'System Settings', icon: Settings, hideForDeliveryAgent: true },
     ],
   },
@@ -107,6 +109,7 @@ const ROUTE_TITLES: Record<string, [string, string]> = {
   '/policies': ['Management', 'Policy Management'],
   '/audit-logs': ['Administration', 'Audit Logs'],
   '/users': ['Administration', 'Employee Access Control'],
+  '/knowledge-base': ['Administration', 'RAG Knowledge Base'],
   '/settings': ['Administration', 'System Settings'],
 }
 

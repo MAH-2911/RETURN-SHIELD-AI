@@ -1,7 +1,8 @@
 import React, { Suspense, lazy } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { AppShell } from '@/layouts/AppShell'
+import { GlobalChatbot } from '@/components/chatbot/GlobalChatbot'
 import { LoadingPanel } from '@/components/RiskBadge'
 import { LoginPage } from '@/pages/LoginPage'
 import { VerifyEmailPage } from '@/pages/VerifyEmailPage'
@@ -20,6 +21,7 @@ const PolicyManagementPage = lazy(() => import('@/pages/PolicyManagementPage').t
 const AuditLogsPage = lazy(() => import('@/pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })))
 const DeliveryAgentPortalPage = lazy(() => import('@/pages/DeliveryAgentPortalPage').then((m) => ({ default: m.DeliveryAgentPortalPage })))
 const UserManagementPage = lazy(() => import('@/pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage })))
+const KnowledgeBasePage = lazy(() => import('@/pages/KnowledgeBasePage').then((m) => ({ default: m.KnowledgeBasePage })))
 const SystemSettingsPage = lazy(() => import('@/pages/SystemSettingsPage').then((m) => ({ default: m.SystemSettingsPage })))
 
 function ProtectedLayout({
@@ -51,8 +53,13 @@ function ProtectedLayout({
 }
 
 export function App() {
+  const { user } = useAuth()
+  const location = useLocation()
+  const showChatbot = Boolean(user) && location.pathname !== '/login' && location.pathname !== '/verify-email'
+
   return (
-    <Routes>
+    <>
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route
@@ -176,6 +183,14 @@ export function App() {
         }
       />
       <Route
+        path="/knowledge-base"
+        element={
+          <ProtectedLayout>
+            <KnowledgeBasePage />
+          </ProtectedLayout>
+        }
+      />
+      <Route
         path="/settings"
         element={
           <ProtectedLayout>
@@ -185,6 +200,8 @@ export function App() {
       />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
+      {showChatbot && <GlobalChatbot />}
+    </>
   )
 }
 

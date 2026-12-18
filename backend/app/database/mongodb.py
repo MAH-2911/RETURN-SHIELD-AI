@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 from bson import ObjectId
-from pymongo import MongoClient, ASCENDING, DESCENDING
+from pymongo import MongoClient, ASCENDING, DESCENDING, TEXT
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 from app.core.config import get_settings
@@ -30,6 +30,12 @@ COLLECTIONS = [
     "assignment_history",
     "reports",
     "email_verification_tokens",
+    "chatbot_conversations",
+    "chatbot_messages",
+    "chatbot_knowledge_documents",
+    "chatbot_document_chunks",
+    "chatbot_ingestion_jobs",
+    "chatbot_feedback",
 ]
 
 
@@ -183,6 +189,33 @@ def ensure_indexes(db: Database) -> None:
 
     db["assignment_history"].create_index([("assignment_id", ASCENDING)], unique=True)
     db["assignment_history"].create_index([("claim_id", ASCENDING), ("assigned_at", DESCENDING)])
+
+    db["chatbot_conversations"].create_index([("conversation_id", ASCENDING)], unique=True)
+    db["chatbot_conversations"].create_index([("user_code", ASCENDING), ("updated_at", DESCENDING)])
+
+    db["chatbot_messages"].create_index([("message_id", ASCENDING)], unique=True)
+    db["chatbot_messages"].create_index([("conversation_id", ASCENDING), ("created_at", ASCENDING)])
+    db["chatbot_messages"].create_index([("user_code", ASCENDING), ("created_at", DESCENDING)])
+
+    db["chatbot_knowledge_documents"].create_index([("document_id", ASCENDING)], unique=True)
+    db["chatbot_knowledge_documents"].create_index([("source_type", ASCENDING), ("classification", ASCENDING)])
+    db["chatbot_knowledge_documents"].create_index([("status", ASCENDING), ("updated_at", DESCENDING)])
+
+    db["chatbot_document_chunks"].create_index([("chunk_id", ASCENDING)], unique=True)
+    db["chatbot_document_chunks"].create_index([("document_id", ASCENDING), ("chunk_index", ASCENDING)])
+    db["chatbot_document_chunks"].create_index([("allowed_roles", ASCENDING), ("source_type", ASCENDING)])
+    db["chatbot_document_chunks"].create_index(
+        [("content", TEXT), ("doc_title", TEXT), ("section", TEXT)],
+        name="chatbot_chunks_text_idx",
+    )
+
+    db["chatbot_ingestion_jobs"].create_index([("job_id", ASCENDING)], unique=True)
+    db["chatbot_ingestion_jobs"].create_index([("started_at", DESCENDING)])
+    db["chatbot_ingestion_jobs"].create_index([("document_id", ASCENDING), ("started_at", DESCENDING)])
+
+    db["chatbot_feedback"].create_index([("feedback_id", ASCENDING)], unique=True)
+    db["chatbot_feedback"].create_index([("message_id", ASCENDING), ("user_code", ASCENDING)], unique=True)
+    db["chatbot_feedback"].create_index([("created_at", DESCENDING)])
 
 
 def serialize_doc(doc: dict[str, Any] | None) -> dict[str, Any] | None:

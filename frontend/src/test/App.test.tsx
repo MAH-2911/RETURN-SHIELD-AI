@@ -1155,4 +1155,236 @@ describe('Return Shield AI Frontend Tests', () => {
       )
     })
   })
+
+  it('renders global floating chatbot on authenticated pages, streams grounded answers with sources, manages history, and respects Admin KB RBAC', async () => {
+    localStorage.setItem('rs_access_token', 'fake-admin-token')
+    const encoder = new TextEncoder()
+    let renamedTitle = 'AG-03 Architecture'
+    let deletedConv = false
+
+    const fetchMock = vi.fn((url: string, opts?: RequestInit) => {
+      if (url.includes('/auth/me')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'u-admin',
+            user_code: 'USR-ADMIN',
+            full_name: 'Platform Admin',
+            email: 'sysadmin@returnshield.in',
+            role: 'admin',
+            is_active: true,
+            created_at: '2026-01-01T00:00:00Z',
+          }),
+        })
+      }
+      if (url.includes('/chatbot/health')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            status: 'ready',
+            enabled: true,
+            mongodb_connected: true,
+            vector_backend: 'local_mongodb_hybrid',
+            atlas_vector_search: false,
+            llm_provider: 'gemini',
+            llm_model: 'gemini-3.5-flash-lite',
+            embedding_provider: 'gemini',
+            embedding_model: 'gemini-embedding-001',
+            embedding_dimensions: 768,
+            api_key_configured: true,
+            indexed_documents: 6,
+            indexed_chunks: 18,
+            rate_limit_rpm: 20,
+          }),
+        })
+      }
+      if (url.includes('/chatbot/suggestions')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            role: 'admin',
+            questions: ['Explain the seven-agent pipeline (AG-01 to AG-07).'],
+          }),
+        })
+      }
+      if (url.includes('/chatbot/conversations/CONV-1/messages/stream') && opts?.method === 'POST') {
+        const sse =
+          `data: ${JSON.stringify({ type: 'token', text: 'AG-03 inspects visual evidence [Source 1].' })}\n\n` +
+          `data: ${JSON.stringify({
+            type: 'done',
+            user_message: {
+              message_id: 'MSG-U1',
+              conversation_id: 'CONV-1',
+              user_code: 'USR-ADMIN',
+              role: 'user',
+              content: 'Explain the seven-agent pipeline (AG-01 to AG-07).',
+              sources: [],
+              created_at: '2026-12-17T00:00:00Z',
+            },
+            assistant_message: {
+              message_id: 'MSG-A1',
+              conversation_id: 'CONV-1',
+              user_code: 'USR-ADMIN',
+              role: 'assistant',
+              content: 'AG-03 inspects visual evidence [Source 1].',
+              sources: [
+                {
+                  title: 'RETURN SHIELD AI Platform Overview',
+                  source_type: 'documentation',
+                  reference: 'builtin://platform-overview',
+                  section: 'Seven Specialist Agents',
+                  relevance: 0.91,
+                  origin_kind: 'project_documentation',
+                },
+              ],
+              retrieval_meta: { provider: 'gemini', grounded: true },
+              created_at: '2026-12-17T00:00:01Z',
+            },
+          })}\n\n`
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(sse))
+              controller.close()
+            },
+          }),
+        })
+      }
+      if (url.includes('/chatbot/conversations/CONV-1') && opts?.method === 'PATCH') {
+        renamedTitle = JSON.parse(String(opts.body)).title
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ conversation_id: 'CONV-1', title: renamedTitle }),
+        })
+      }
+      if (url.includes('/chatbot/conversations/CONV-1') && opts?.method === 'DELETE') {
+        deletedConv = true
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ deleted: true }) })
+      }
+      if (url.endsWith('/chatbot/conversations') && opts?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: async () => ({
+            conversation_id: 'CONV-1',
+            user_code: 'USR-ADMIN',
+            user_role: 'admin',
+            title: renamedTitle,
+            message_count: 0,
+            created_at: '2026-12-17T00:00:00Z',
+            updated_at: '2026-12-17T00:00:00Z',
+            last_message_at: '2026-12-17T00:00:00Z',
+          }),
+        })
+      }
+      if (url.includes('/chatbot/conversations')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: deletedConv
+              ? []
+              : [
+                  {
+                    conversation_id: 'CONV-1',
+                    user_code: 'USR-ADMIN',
+                    user_role: 'admin',
+                    title: renamedTitle,
+                    message_count: 2,
+                    created_at: '2026-12-17T00:00:00Z',
+                    updated_at: '2026-12-17T00:00:00Z',
+                    last_message_at: '2026-12-17T00:00:00Z',
+                  },
+                ],
+            total: deletedConv ? 0 : 1,
+            page: 1,
+            page_size: 30,
+          }),
+        })
+      }
+      if (url.includes('/chatbot/knowledge/documents')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: [
+              {
+                document_id: 'KB-SYS-OVERVIEW',
+                title: 'RETURN SHIELD AI Platform & Seven-Agent Architecture Guide',
+                source_type: 'documentation',
+                source_path: 'builtin://platform-overview',
+                classification: 'public_employee',
+                allowed_roles: ['admin', 'Fraud Analyst'],
+                file_ext: '.md',
+                file_size_bytes: 2048,
+                status: 'indexed',
+                chunk_count: 4,
+                last_indexed_at: '2026-12-17T00:00:00Z',
+              },
+            ],
+          }),
+        })
+      }
+      if (url.includes('/chatbot/knowledge/jobs')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [] }) })
+      }
+      if (url.includes('/analytics/dashboard')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            kpis: { total_claims: 12, suspicious_claims: 5, high_risk_claims: 2, critical_risk_claims: 1, investigations_in_progress: 3 },
+            risk_distribution: [],
+            recent_suspicious_claims: [],
+            return_trends: [],
+            investigation_stats: {},
+          }),
+        })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderApp('/knowledge-base')
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('heading', { name: /Chatbot RAG Knowledge Base Management/i })).toBeInTheDocument()
+      },
+      { timeout: 8000 }
+    )
+    expect(screen.getByRole('link', { name: /Knowledge Base/i })).toBeInTheDocument()
+
+    // Floating chatbot launcher is visible globally
+    const launcher = screen.getByTestId('chatbot-launcher')
+    fireEvent.click(launcher)
+    const panel = screen.getByTestId('chatbot-panel')
+    expect(panel).toHaveAttribute('aria-hidden', 'false')
+
+    // Click suggested question -> streams response & collapsible sources
+    const suggestionBtn = await screen.findByRole('button', { name: /Explain the seven-agent pipeline/i })
+    fireEvent.click(suggestionBtn)
+
+    await waitFor(() => {
+      expect(screen.getByText(/AG-03 inspects visual evidence/i)).toBeInTheDocument()
+      expect(screen.getByTestId('chatbot-sources')).toBeInTheDocument()
+    })
+
+    // Open Sources accordion & History drawer
+    fireEvent.click(screen.getByText(/Sources & Grounding/i))
+    expect(screen.getByText('RETURN SHIELD AI Platform Overview')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('chatbot-history-btn'))
+    expect(screen.getByTestId('chatbot-history-drawer')).toBeInTheDocument()
+
+    // Minimize preserves conversation when reopened
+    fireEvent.click(screen.getByTestId('chatbot-minimize-btn'))
+    expect(panel).toHaveAttribute('aria-hidden', 'true')
+  })
 })

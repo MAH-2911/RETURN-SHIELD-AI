@@ -343,3 +343,104 @@ export interface AssignmentHistoryItem {
   reason: string
   assigned_at: string
 }
+
+export interface ChatSourceItem {
+  title: string
+  source_type: string
+  reference: string
+  section: string
+  relevance?: number | null
+  origin_kind: 'project_documentation' | 'live_operational_data' | 'ai_explanation'
+}
+
+export interface ChatMessageItem {
+  message_id: string
+  conversation_id: string
+  user_code: string
+  role: 'user' | 'assistant'
+  content: string
+  sources: ChatSourceItem[]
+  retrieval_meta?: {
+    provider?: string
+    model?: string
+    provider_status?: string
+    embedding_provider?: string
+    embedding_model?: string
+    embedding_fallback?: boolean
+    vector_backend?: string
+    retrieved_chunk_count?: number
+    live_tools_used?: string[]
+    grounded?: boolean
+    prompt_injection_flagged?: boolean
+    latency_ms?: number
+  }
+  feedback?: {
+    rating: 'helpful' | 'unhelpful'
+    comment?: string | null
+    updated_at?: string
+  } | null
+  created_at: string
+}
+
+export interface ChatConversationItem {
+  conversation_id: string
+  user_code: string
+  user_role: string
+  title: string
+  summary?: string
+  message_count: number
+  created_at: string
+  updated_at: string
+  last_message_at: string
+}
+
+export interface ChatbotHealthResponse {
+  status: string
+  enabled: boolean
+  mongodb_connected: boolean
+  vector_backend: string
+  atlas_vector_search: boolean
+  llm_provider: string
+  llm_model: string
+  embedding_provider: string
+  embedding_model: string
+  embedding_dimensions: number
+  api_key_configured: boolean
+  indexed_documents: number
+  indexed_chunks: number
+  rate_limit_rpm: number
+}
+
+export interface KnowledgeDocumentItem {
+  document_id: string
+  title: string
+  source_type: string
+  source_path: string
+  classification: string
+  allowed_roles: string[]
+  file_ext: string
+  file_size_bytes: number
+  status: 'queued' | 'indexing' | 'indexed' | 'failed'
+  chunk_count: number
+  embedding_provider?: string
+  embedding_model?: string
+  embedding_fallback?: boolean
+  last_indexed_at?: string | null
+  error_message?: string | null
+  is_system_doc?: boolean
+  uploaded_by?: string
+  updated_at?: string
+}
+
+export interface KnowledgeIngestionJobItem {
+  job_id: string
+  document_id: string
+  doc_title: string
+  trigger: string
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  chunk_count: number
+  error_message?: string | null
+  triggered_by?: string
+  started_at: string
+  completed_at?: string | null
+}
