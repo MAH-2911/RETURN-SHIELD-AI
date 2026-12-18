@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import formataddr
 import hashlib
+import html
 import inspect
 import logging
 import os
@@ -1140,4 +1141,239 @@ def create_and_send_email_verification(
         "verification_email_status": "failed",
         "verification_expires_at": expires_at.isoformat(),
         "error_message": err_msg,
+    }
+
+
+def send_password_reset_otp_email(
+    db: Database,
+    *,
+    user_doc: dict[str, Any],
+    target_email: str,
+    otp_code: str,
+    reset_id: str,
+    expires_minutes: int = 5,
+) -> dict[str, Any]:
+    """
+    Send the 6-digit password-reset OTP using the existing Gmail SMTP delivery pipeline.
+    Never logs or stores the plaintext OTP in MongoDB or audit logs.
+    """
+    settings = get_settings()
+    smtp_host = (settings.SMTP_HOST or "").strip()
+    smtp_username = (settings.SMTP_USERNAME or "").strip()
+    smtp_password = (settings.SMTP_PASSWORD or "").strip()
+    smtp_from_email = (settings.SMTP_FROM_EMAIL or smtp_username).strip()
+    smtp_from_name = (settings.SMTP_FROM_NAME or "RETURN SHIELD AI").strip()
+
+    user_code = str(user_doc["user_code"])
+    full_name = str(user_doc.get("full_name") or user_code)
+    clean_email = target_email.strip().lower()
+    now = datetime.now(timezone.utc)
+    delivery_id = f"EML-OTP-{uuid4().hex[:8].upper()}"
+
+    if not smtp_host or not smtp_from_email:
+        err_msg = "SMTP service is not configured."
+        db["email_deliveries"].insert_one({
+            "delivery_id": delivery_id,
+            "claim_id": None,
+            "notification_type": "password_reset_otp",
+            "recipient_agent_id": user_code,
+            "recipient_name": full_name,
+            "recipient_email": clean_email,
+            "status": "failed",
+            "dedup_active": False,
+            "attempt_count": 0,
+            "error_message": err_msg,
+            "created_at": now,
+        })
+        return {"sent": False, "delivery_id": delivery_id, "error_message": err_msg}
+
+    plain_body = (
+        f"Dear {full_name},\n\n"
+        "We received a request to reset the password for your RETURN SHIELD AI account.\n\n"
+        f"Your 6-digit Password Reset Verification Code: {otp_code}\n\n"
+        f"This code expires in {expires_minutes} minutes and allows at most 5 verification attempts.\n\n"
+        "Security Warning:\n"
+        "- Never share this verification code with anyone, including IT support or colleagues.\n"
+        "- If you did not request a password reset, ignore this email and notify your System Administrator immediately.\n\n"
+        "Regards,\n"
+        "RETURN SHIELD AI\n"
+        "Identity & Fraud Operations Security"
+    )
+
+    safe_name = html.escape(full_name)
+    safe_otp = html.escape(otp_code)
+    html_body = f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Inter, Arial, sans-serif; background:#F7F8FA; color:#202833; margin:0; padding:24px;">
+  <div style="max-width:520px; margin:0 auto; background:#FFFFFF; border:1px solid #E1E5EA; border-radius:8px; overflow:hidden;">
+    <div style="background:#202833; color:#F7F8FA; padding:16px 24px; font-weight:600; font-size:15px;">
+      RETURN SHIELD AI — Security Verification
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px;">Dear {safe_name},</p>
+      <p style="margin:0 0 16px;">We received a request to reset the password for your RETURN SHIELD AI account. Use the verification code below to continue:</p>
+      <div style="background:#F1F3F5; border:1px solid #C8CFD8; border-radius:6px; padding:16px; text-align:center; margin:16px 0;">
+        <span style="font-family:'Spline Sans Mono', monospace; font-size:28px; font-weight:700; letter-spacing:6px; color:#315F91;">{safe_otp}</span>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; color:#676F7C;">This code expires in <strong>{expires_minutes} minutes</strong> and will be invalidated after 5 incorrect attempts.</p>
+      <div style="background:#FDF0EE; border-left:3px solid #A83E43; padding:10px 12px; font-size:12px; color:#8B2D32;">
+        <strong>Security Notice:</strong> Never share this code with anyone. If you did not request a password reset, disregard this message and contact your administrator.
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+
+    email_msg = EmailMessage()
+    email_msg["Subject"] = "RETURN SHIELD AI — Password Reset Verification Code"
+    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
+    email_msg["To"] = formataddr((full_name, clean_email))
+    email_msg.set_content(plain_body)
+    email_msg.add_alternative(html_body, subtype="html")
+
+    sent_ok, attempts, err_msg = _send_via_smtp_with_retries(
+        msg=email_msg,
+        host=smtp_host,
+        port=int(settings.SMTP_PORT),
+        username=smtp_username,
+        password=smtp_password,
+        use_tls=bool(settings.SMTP_USE_TLS),
+        timeout_sec=float(settings.SMTP_TIMEOUT_SECONDS),
+        max_retries=int(settings.SMTP_MAX_RETRIES),
+    )
+
+    done_at = datetime.now(timezone.utc)
+    db["email_deliveries"].insert_one({
+        "delivery_id": delivery_id,
+        "claim_id": None,
+        "notification_type": "password_reset_otp",
+        "reset_id": reset_id,
+        "recipient_agent_id": user_code,
+        "recipient_name": full_name,
+        "recipient_email": clean_email,
+        "status": "sent" if sent_ok else "failed",
+        "dedup_active": False,
+        "attempt_count": attempts,
+        "sent_at": done_at if sent_ok else None,
+        "error_message": None if sent_ok else err_msg,
+        "created_at": now,
+    })
+
+    if not sent_ok:
+        logger.warning("Password reset OTP email failed for %s: %s", user_code, _sanitize_smtp_error(err_msg))
+    return {
+        "sent": sent_ok,
+        "delivery_id": delivery_id,
+        "error_message": None if sent_ok else err_msg,
+    }
+
+
+def send_password_changed_confirmation_email(
+    db: Database,
+    *,
+    user_doc: dict[str, Any],
+    target_email: str,
+) -> dict[str, Any]:
+    """Send password-change security confirmation email without ever including passwords."""
+    settings = get_settings()
+    smtp_host = (settings.SMTP_HOST or "").strip()
+    smtp_username = (settings.SMTP_USERNAME or "").strip()
+    smtp_password = (settings.SMTP_PASSWORD or "").strip()
+    smtp_from_email = (settings.SMTP_FROM_EMAIL or smtp_username).strip()
+    smtp_from_name = (settings.SMTP_FROM_NAME or "RETURN SHIELD AI").strip()
+
+    user_code = str(user_doc["user_code"])
+    full_name = str(user_doc.get("full_name") or user_code)
+    clean_email = target_email.strip().lower()
+    now = datetime.now(timezone.utc)
+    delivery_id = f"EML-PWD-{uuid4().hex[:8].upper()}"
+
+    if not smtp_host or not smtp_from_email:
+        err_msg = "SMTP service is not configured."
+        db["email_deliveries"].insert_one({
+            "delivery_id": delivery_id,
+            "claim_id": None,
+            "notification_type": "password_changed_confirmation",
+            "recipient_agent_id": user_code,
+            "recipient_name": full_name,
+            "recipient_email": clean_email,
+            "status": "failed",
+            "dedup_active": False,
+            "attempt_count": 0,
+            "error_message": err_msg,
+            "created_at": now,
+        })
+        return {"sent": False, "delivery_id": delivery_id, "error_message": err_msg}
+
+    plain_body = (
+        f"Dear {full_name},\n\n"
+        f"The password for your RETURN SHIELD AI account ({user_code}) was successfully changed.\n\n"
+        "Security Actions Taken:\n"
+        "- All previously active login sessions have been invalidated.\n"
+        "- You must sign in again using your new password.\n\n"
+        "If you did NOT authorize this password change, contact your System Administrator immediately.\n\n"
+        "Regards,\n"
+        "RETURN SHIELD AI\n"
+        "Identity & Fraud Operations Security"
+    )
+    safe_name = html.escape(full_name)
+    safe_code = html.escape(user_code)
+    html_body = f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Inter, Arial, sans-serif; background:#F7F8FA; color:#202833; margin:0; padding:24px;">
+  <div style="max-width:520px; margin:0 auto; background:#FFFFFF; border:1px solid #E1E5EA; border-radius:8px; overflow:hidden;">
+    <div style="background:#202833; color:#F7F8FA; padding:16px 24px; font-weight:600; font-size:15px;">
+      RETURN SHIELD AI — Password Changed Successfully
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px;">Dear {safe_name},</p>
+      <p style="margin:0 0 12px;">Your password for account <strong>{safe_code}</strong> has been updated successfully.</p>
+      <ul style="margin:0 0 16px; padding-left:20px; font-size:13px; color:#202833;">
+        <li>All existing authentication sessions and JWT tokens have been invalidated.</li>
+        <li>Please log in again with your new password.</li>
+      </ul>
+      <div style="background:#FDF0EE; border-left:3px solid #A83E43; padding:10px 12px; font-size:12px; color:#8B2D32;">
+        If you did not perform this change, contact your Platform Administrator immediately.
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+
+    email_msg = EmailMessage()
+    email_msg["Subject"] = "RETURN SHIELD AI — Password Changed Successfully"
+    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
+    email_msg["To"] = formataddr((full_name, clean_email))
+    email_msg.set_content(plain_body)
+    email_msg.add_alternative(html_body, subtype="html")
+
+    sent_ok, attempts, err_msg = _send_via_smtp_with_retries(
+        msg=email_msg,
+        host=smtp_host,
+        port=int(settings.SMTP_PORT),
+        username=smtp_username,
+        password=smtp_password,
+        use_tls=bool(settings.SMTP_USE_TLS),
+        timeout_sec=float(settings.SMTP_TIMEOUT_SECONDS),
+        max_retries=int(settings.SMTP_MAX_RETRIES),
+    )
+    done_at = datetime.now(timezone.utc)
+    db["email_deliveries"].insert_one({
+        "delivery_id": delivery_id,
+        "claim_id": None,
+        "notification_type": "password_changed_confirmation",
+        "recipient_agent_id": user_code,
+        "recipient_name": full_name,
+        "recipient_email": clean_email,
+        "status": "sent" if sent_ok else "failed",
+        "dedup_active": False,
+        "attempt_count": attempts,
+        "sent_at": done_at if sent_ok else None,
+        "error_message": None if sent_ok else err_msg,
+        "created_at": now,
+    })
+    return {
+        "sent": sent_ok,
+        "delivery_id": delivery_id,
+        "error_message": None if sent_ok else err_msg,
     }

@@ -1,13 +1,28 @@
 from datetime import datetime, timezone
 import hashlib
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pymongo.database import Database
 from app.api.deps import get_current_user
 from app.audit.logger import record_audit_event
 from app.core.config import get_settings
 from app.core.security import create_access_token, resolve_access_status, verify_password
 from app.database.mongodb import get_database, serialize_doc
-from app.schemas.auth import LoginRequest, TokenResponse, UserPublic, VerifyEmailRequest
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserPublic,
+    VerifyEmailRequest,
+    VerifyResetOtpRequest,
+)
+from app.services.password_reset_service import (
+    change_authenticated_password,
+    complete_password_reset,
+    request_password_reset_otp,
+    verify_password_reset_otp,
+)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -157,3 +172,56 @@ def verify_employee_email(payload: VerifyEmailRequest, db: Database = Depends(ge
         "verified_at": now.isoformat(),
         "message": f"Email address {target_email} is now verified for account {user_code}.",
     }
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Database = Depends(get_database),
+):
+    client_ip = request.client.host if request.client else "unknown"
+    return request_password_reset_otp(db, email=str(payload.email), client_ip=client_ip)
+
+
+@router.post("/verify-reset-otp")
+def verify_reset_otp(
+    payload: VerifyResetOtpRequest,
+    request: Request,
+    db: Database = Depends(get_database),
+):
+    client_ip = request.client.host if request.client else "unknown"
+    return verify_password_reset_otp(
+        db,
+        email=str(payload.email),
+        otp=payload.otp,
+        client_ip=client_ip,
+    )
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Database = Depends(get_database),
+):
+    return complete_password_reset(
+        db,
+        reset_token=payload.reset_token,
+        new_password=payload.new_password,
+        confirm_password=payload.confirm_password,
+    )
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    return change_authenticated_password(
+        db,
+        user=current_user,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+        confirm_password=payload.confirm_password,
+    )

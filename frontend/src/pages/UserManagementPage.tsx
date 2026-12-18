@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Mail, Search, ShieldAlert, ShieldCheck, UserPlus, X } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, Mail, Search, ShieldAlert, ShieldCheck, UserPlus, X } from 'lucide-react'
 import { apiFetch } from '@/api/client'
+import { isStrongPassword, PasswordStrengthChecklist } from '@/components/PasswordStrengthChecklist'
 import { ErrorBanner, LoadingPanel } from '@/components/RiskBadge'
 import { useAuth } from '@/context/AuthContext'
 import { formatDateDDMMMYYYY, formatDateTimeIST } from '@/utils/format'
@@ -26,6 +27,7 @@ export function UserManagementPage() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('Analyst@1234')
+  const [showAddPassword, setShowAddPassword] = useState(false)
   const [role, setRole] = useState<UserRole>('Fraud Analyst')
   const [errMsg, setErrMsg] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -661,9 +663,27 @@ export function UserManagementPage() {
               <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="kabir.m@returnshield.in" className="rounded-sm border-border text-body-md" />
             </label>
             <label className="flex flex-col gap-gutter-xs">
-              <span className="text-label-md font-label">Initial Password (min 8 chars) *</span>
-              <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="rounded-sm border-border text-body-md" />
+              <span className="text-label-md font-label">Initial Password *</span>
+              <div className="relative flex items-center">
+                <input
+                  data-testid="create-user-password-input"
+                  type={showAddPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pr-9 rounded-sm border-border text-body-md"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAddPassword((s) => !s)}
+                  aria-label={showAddPassword ? 'Hide initial password' : 'Show initial password'}
+                  className="absolute right-2 p-1 text-text-secondary hover:text-text-primary"
+                >
+                  {showAddPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </label>
+            <PasswordStrengthChecklist password={password} />
             <label className="flex flex-col gap-gutter-xs">
               <span className="text-label-md font-label">Role *</span>
               <select value={role} onChange={(e) => setRole(e.target.value as UserRole)} className="rounded-sm border-border text-body-md">
@@ -676,7 +696,7 @@ export function UserManagementPage() {
             </label>
             <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-border">
               <button type="button" onClick={() => setShowAdd(false)} className="px-gutter-md py-gutter-xs rounded-sm border border-border text-label-md">Cancel</button>
-              <button type="submit" disabled={createMutation.isPending} className="px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md">
+              <button type="submit" disabled={createMutation.isPending || !isStrongPassword(password)} className="px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md disabled:opacity-50">
                 {createMutation.isPending ? 'Creating...' : 'Create Account'}
               </button>
             </div>

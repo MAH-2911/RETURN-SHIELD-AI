@@ -1,16 +1,17 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, Info, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 
 export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const resetMessage = (location.state as { resetMessage?: string } | null)?.resetMessage
 
   const [email, setEmail] = useState('ananya.sharma@returnshield.in')
   const [password, setPassword] = useState('Analyst@1234')
   const [showPassword, setShowPassword] = useState(false)
-  const [showRecoveryInfo, setShowRecoveryInfo] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -58,6 +59,17 @@ export function LoginPage() {
             </p>
           </div>
 
+          {resetMessage && (
+            <div
+              role="status"
+              data-testid="login-reset-success-banner"
+              className="p-gutter-sm rounded-sm bg-risk-low-bg border border-risk-low/40 text-risk-low-text text-body-sm flex items-start gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{resetMessage}</span>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -92,7 +104,8 @@ export function LoginPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() => setShowRecoveryInfo((v) => !v)}
+                  data-testid="forgot-password-link"
+                  onClick={() => navigate('/forgot-password')}
                   className="text-label-md font-label text-primary hover:underline"
                 >
                   Forgot password?
@@ -122,15 +135,6 @@ export function LoginPage() {
                 </button>
               </div>
             </div>
-
-            {showRecoveryInfo && (
-              <div className="p-gutter-md rounded-sm bg-surface-secondary border border-border flex items-start gap-gutter-sm">
-                <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                <p className="font-body text-body-sm text-text-primary">
-                  Accounts are provisioned solely by a System Administrator. Contact your administrator for password resets.
-                </p>
-              </div>
-            )}
 
             {/* Quick demo role switcher */}
             <div className="p-gutter-sm rounded-sm bg-surface-secondary border border-border flex flex-col gap-gutter-xs">

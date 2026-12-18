@@ -1387,4 +1387,111 @@ describe('Return Shield AI Frontend Tests', () => {
     fireEvent.click(screen.getByTestId('chatbot-minimize-btn'))
     expect(panel).toHaveAttribute('aria-hidden', 'true')
   })
+
+  it('completes Forgot Password OTP flow with live password checklist and redirects cleanly to Login', async () => {
+    const fetchMock = vi.fn((url: string, opts?: RequestInit) => {
+      if (url.includes('/auth/forgot-password') && opts?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            message: 'If an account exists with this email address, a password reset verification code has been sent.',
+            cooldown_seconds: 60,
+          }),
+        })
+      }
+      if (url.includes('/auth/verify-reset-otp') && opts?.method === 'POST') {
+        const body = JSON.parse(String(opts.body))
+        if (body.otp !== '482910') {
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            json: async () => ({ detail: 'Incorrect verification code.' }),
+          })
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            verified: true,
+            reset_token: 'short_lived_single_use_reset_tok_12345',
+            expires_in_minutes: 10,
+            message: 'Verification code confirmed. You may now set your new password.',
+          }),
+        })
+      }
+      if (url.includes('/auth/reset-password') && opts?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            reset: true,
+            confirmation_email_sent: true,
+            message: 'Your password has been reset successfully. Existing sessions have been revoked; please sign in with your new password.',
+          }),
+        })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderApp('/login')
+    fireEvent.click(screen.getByTestId('forgot-password-link'))
+
+    expect(await screen.findByRole('heading', { name: /Recover Your Password/i })).toBeInTheDocument()
+
+    // Step 1: Submit email
+    fireEvent.change(screen.getByTestId('forgot-email-input'), {
+      target: { value: 'ananya.sharma@returnshield.in' },
+    })
+    fireEvent.click(screen.getByTestId('forgot-send-otp-btn'))
+
+    expect(await screen.findByRole('heading', { name: /Enter 6-Digit Verification Code/i })).toBeInTheDocument()
+    expect(screen.getByTestId('resend-otp-btn')).toBeDisabled()
+
+    // Step 2: Paste invalid code -> error shown cleanly -> paste valid 6-digit OTP
+    fireEvent.paste(screen.getByTestId('otp-digit-0'), {
+      clipboardData: { getData: () => '111111' },
+    })
+    fireEvent.click(screen.getByTestId('verify-otp-btn'))
+    expect(await screen.findByText('Incorrect verification code.')).toBeInTheDocument()
+
+    fireEvent.paste(screen.getByTestId('otp-digit-0'), {
+      clipboardData: { getData: () => '482910' },
+    })
+    fireEvent.click(screen.getByTestId('verify-otp-btn'))
+
+    // Step 3: Live Password Strength Checklist & confirmation
+    expect(await screen.findByRole('heading', { name: /Set New Strong Password/i })).toBeInTheDocument()
+    const resetSubmit = screen.getByTestId('reset-submit-btn')
+    expect(resetSubmit).toBeDisabled()
+
+    fireEvent.change(screen.getByTestId('reset-new-password-input'), {
+      target: { value: 'weak' },
+    })
+    expect(screen.queryByTestId('password-strength-valid')).not.toBeInTheDocument()
+    expect(resetSubmit).toBeDisabled()
+
+    fireEvent.change(screen.getByTestId('reset-new-password-input'), {
+      target: { value: 'ShieldStrong@2026' },
+    })
+    expect(screen.getByTestId('password-strength-valid')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByTestId('reset-confirm-password-input'), {
+      target: { value: 'Mismatch@2026' },
+    })
+    expect(screen.getByText('Passwords do not match.')).toBeInTheDocument()
+    expect(resetSubmit).toBeDisabled()
+
+    fireEvent.change(screen.getByTestId('reset-confirm-password-input'), {
+      target: { value: 'ShieldStrong@2026' },
+    })
+    expect(resetSubmit).toBeEnabled()
+    fireEvent.click(resetSubmit)
+
+    // Redirected to Login with confirmation banner
+    expect(await screen.findByTestId('login-reset-success-banner')).toHaveTextContent(
+      /password has been reset successfully/i
+    )
+  })
 })

@@ -5,6 +5,7 @@ import { AppShell } from '@/layouts/AppShell'
 import { GlobalChatbot } from '@/components/chatbot/GlobalChatbot'
 import { LoadingPanel } from '@/components/RiskBadge'
 import { LoginPage } from '@/pages/LoginPage'
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { VerifyEmailPage } from '@/pages/VerifyEmailPage'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
@@ -55,12 +56,17 @@ function ProtectedLayout({
 export function App() {
   const { user } = useAuth()
   const location = useLocation()
-  const showChatbot = Boolean(user) && location.pathname !== '/login' && location.pathname !== '/verify-email'
+  const showChatbot =
+    Boolean(user) &&
+    location.pathname !== '/login' &&
+    location.pathname !== '/forgot-password' &&
+    location.pathname !== '/verify-email'
 
   return (
     <>
       <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route
         path="/delivery-portal"

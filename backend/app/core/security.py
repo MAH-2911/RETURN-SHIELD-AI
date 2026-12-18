@@ -1,4 +1,8 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import re
+import secrets
 from typing import Any
 import jwt
 from argon2 import PasswordHasher
@@ -7,6 +11,47 @@ from app.core.config import get_settings
 
 # Argon2id is the default Type.ID in argon2-cffi PasswordHasher
 _ph = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)
+
+STRONG_PASSWORD_REGEX = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$")
+
+
+def validate_strong_password(password: str) -> str:
+    """Enforce mandatory password policy on all creation, change, and reset flows."""
+    if not isinstance(password, str) or len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if len(password) > 128:
+        raise ValueError("Password must not exceed 128 characters.")
+    if not re.search(r"[A-Z]", password):
+        raise ValueError("Password must include at least one uppercase letter (A-Z).")
+    if not re.search(r"[a-z]", password):
+        raise ValueError("Password must include at least one lowercase letter (a-z).")
+    if not re.search(r"\d", password):
+        raise ValueError("Password must include at least one numeric digit (0-9).")
+    if not re.search(r"[^A-Za-z0-9]", password):
+        raise ValueError("Password must include at least one special character.")
+    if not STRONG_PASSWORD_REGEX.match(password):
+        raise ValueError("Password does not meet complexity requirements.")
+    return password
+
+
+def generate_six_digit_otp() -> str:
+    """Generate a cryptographically secure 6-digit OTP using Python's secrets module."""
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def hash_otp(email_normalized: str, otp: str) -> str:
+    settings = get_settings()
+    msg = f"password_reset_otp:{email_normalized.strip().lower()}:{otp.strip()}".encode("utf-8")
+    return hmac.new(settings.JWT_SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+
+
+def verify_otp_hash(email_normalized: str, otp: str, expected_hash: str) -> bool:
+    computed = hash_otp(email_normalized, otp)
+    return hmac.compare_digest(computed, expected_hash)
+
+
+def hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.strip().encode("utf-8")).hexdigest()
 
 
 def hash_password(plain_password: str) -> str:

@@ -8,11 +8,14 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   FileBarChart2,
   FileText,
   FlaskConical,
   Gauge,
   History,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -30,6 +33,7 @@ import {
   X,
 } from 'lucide-react'
 import { apiFetch } from '@/api/client'
+import { isStrongPassword, PasswordStrengthChecklist } from '@/components/PasswordStrengthChecklist'
 import { useAuth } from '@/context/AuthContext'
 import { useRealtimeSync } from '@/hooks/useRealtimeSync'
 import { formatDateDDMMMYYYY, formatDateTimeIST, getInitials } from '@/utils/format'
@@ -123,6 +127,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [changePwOpen, setChangePwOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [showNewPw, setShowNewPw] = useState(false)
+  const [changePwErr, setChangePwErr] = useState<string | null>(null)
+  const [changePwBusy, setChangePwBusy] = useState(false)
   const [globalSearch, setGlobalSearch] = useState('')
   const { lastSyncedAt, connectionState, syncNow } = useRealtimeSync()
 
@@ -429,6 +440,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                   <button
                     type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false)
+                      setChangePwErr(null)
+                      setCurrentPassword('')
+                      setNewPassword('')
+                      setConfirmNewPassword('')
+                      setChangePwOpen(true)
+                    }}
+                    className="w-full px-gutter-md py-gutter-sm text-left text-body-sm text-text-primary hover:bg-surface-secondary flex items-center gap-gutter-sm"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Change Password</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={async () => {
                       setUserMenuOpen(false)
                       await logout()
@@ -449,6 +475,129 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {changePwOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-pw-title"
+          className="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setChangePwErr(null)
+              if (!isStrongPassword(newPassword)) {
+                setChangePwErr('New password does not meet all security requirements.')
+                return
+              }
+              if (newPassword !== confirmNewPassword) {
+                setChangePwErr('New passwords do not match.')
+                return
+              }
+              setChangePwBusy(true)
+              try {
+                const res = await apiFetch<{ message: string }>('/auth/change-password', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    current_password: currentPassword,
+                    new_password: newPassword,
+                    confirm_password: confirmNewPassword,
+                  }),
+                })
+                setChangePwOpen(false)
+                await logout()
+                navigate('/login', { replace: true, state: { resetMessage: res.message } })
+              } catch (err) {
+                setChangePwErr(err instanceof Error ? err.message : 'Unable to change password.')
+              } finally {
+                setChangePwBusy(false)
+              }
+            }}
+            className="w-full max-w-md bg-surface border border-border rounded p-gutter-xl flex flex-col gap-gutter-md"
+          >
+            <header className="flex items-center justify-between border-b border-border pb-gutter-sm">
+              <h2 id="change-pw-title" className="font-title text-title-lg text-text-primary">
+                Change Account Password
+              </h2>
+              <button type="button" onClick={() => setChangePwOpen(false)} aria-label="Close change password dialog">
+                <X className="w-4 h-4 text-text-secondary" />
+              </button>
+            </header>
+
+            {changePwErr && (
+              <div className="p-2 rounded-sm bg-risk-critical-bg text-risk-critical-text text-body-sm">
+                {changePwErr}
+              </div>
+            )}
+
+            <label className="flex flex-col gap-gutter-xs text-body-sm">
+              <span className="text-label-md font-label">Current Password *</span>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="rounded-sm border-border bg-background text-body-md"
+              />
+            </label>
+
+            <label className="flex flex-col gap-gutter-xs text-body-sm">
+              <span className="text-label-md font-label">New Password *</span>
+              <div className="relative flex items-center">
+                <input
+                  type={showNewPw ? 'text' : 'password'}
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full pr-9 rounded-sm border-border bg-background text-body-md"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPw((s) => !s)}
+                  aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                  className="absolute right-2 p-1 text-text-secondary"
+                >
+                  {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </label>
+
+            <PasswordStrengthChecklist password={newPassword} />
+
+            <label className="flex flex-col gap-gutter-xs text-body-sm">
+              <span className="text-label-md font-label">Confirm New Password *</span>
+              <input
+                type={showNewPw ? 'text' : 'password'}
+                required
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="rounded-sm border-border bg-background text-body-md"
+              />
+              {confirmNewPassword.length > 0 && newPassword !== confirmNewPassword && (
+                <span className="text-[12px] text-risk-critical-text">Passwords do not match.</span>
+              )}
+            </label>
+
+            <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-border">
+              <button
+                type="button"
+                onClick={() => setChangePwOpen(false)}
+                className="px-gutter-md py-gutter-xs rounded-sm border border-border text-label-md"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={changePwBusy || !isStrongPassword(newPassword) || newPassword !== confirmNewPassword || !currentPassword}
+                className="px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md disabled:opacity-50"
+              >
+                {changePwBusy ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

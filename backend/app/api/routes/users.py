@@ -383,6 +383,8 @@ def update_user(
         updates["email_verified"] = payload.email_verified
     if payload.password is not None:
         updates["password_hash"] = hash_password(payload.password)
+        updates["password_updated_at"] = datetime.now(timezone.utc)
+        inc_updates["token_version"] = 1
 
     if updates or inc_updates:
         mongo_update: dict = {}

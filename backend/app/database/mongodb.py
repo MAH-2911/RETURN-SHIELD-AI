@@ -36,6 +36,7 @@ COLLECTIONS = [
     "chatbot_document_chunks",
     "chatbot_ingestion_jobs",
     "chatbot_feedback",
+    "password_reset_otps",
 ]
 
 
@@ -216,6 +217,21 @@ def ensure_indexes(db: Database) -> None:
     db["chatbot_feedback"].create_index([("feedback_id", ASCENDING)], unique=True)
     db["chatbot_feedback"].create_index([("message_id", ASCENDING), ("user_code", ASCENDING)], unique=True)
     db["chatbot_feedback"].create_index([("created_at", DESCENDING)])
+
+    db["password_reset_otps"].create_index([("reset_id", ASCENDING)], unique=True)
+    db["password_reset_otps"].create_index([("email_normalized", ASCENDING), ("created_at", DESCENDING)])
+    db["password_reset_otps"].create_index([("user_code", ASCENDING), ("created_at", DESCENDING)])
+    db["password_reset_otps"].create_index(
+        [("reset_token_hash", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"reset_token_hash": {"$type": "string"}},
+        name="unique_reset_token_hash",
+    )
+    db["password_reset_otps"].create_index(
+        [("ttl_cleanup_at", ASCENDING)],
+        expireAfterSeconds=0,
+        name="password_reset_otps_ttl",
+    )
 
 
 def serialize_doc(doc: dict[str, Any] | None) -> dict[str, Any] | None:
