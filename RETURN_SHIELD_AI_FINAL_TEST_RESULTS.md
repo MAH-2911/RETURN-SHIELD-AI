@@ -1,5 +1,40 @@
 # RETURN SHIELD AI — FINAL TEST EXECUTION RESULTS
 
+> **Latest Release Regression Snapshot:** `2026-12-24` (Post-Atlas Migration, OCR Fix `5478f63`, Enhanced Simulation Lab, & Responsive TopBar Fix — reported immediately below). Historical `2026-12-17` baseline runs follow in Section 5 for traceability.
+
+---
+
+## 2026-12-24 Release Regression Results (Post-Final Code Edit)
+
+**Environment:** Windows · Python `3.14.0` (`backend/.venv`) · Node.js / Vite `6.4.6` · MongoDB Atlas (`return_shield_ai` live + isolated `return_shield_ai_test`) · Tesseract OCR `5.5.3.20260724` · Gemini `gemini-3.5-flash-lite`
+
+### A. Backend Pytest Suite (`pytest -v` against `return_shield_ai_test`)
+- **Result:** **56 passed, 0 failed, 0 skipped** in `497.42s` (`0:08:17`) across `17` test modules.
+- **Suites Passed:** `test_agents_risk` (3), `test_auth` (8), `test_bulk_import` (2), `test_bulk_zip_evidence` (4), `test_chatbot` (4), `test_claim_duplicates_and_network` (3), `test_claims_evidence` (2), `test_delivery_feedback_and_sync` (3), `test_e2e_workflow` (1), `test_email_delivery` (3), `test_gemini_and_fixes` (3), `test_ocr_pipeline` (5 — including `0°/90°/180°/270°` cardinal fix regression), `test_password_policy_and_otp` (6), `test_policies_decisions_audit` (2), `test_simulation_lab` (1 comprehensive CRUD/RBAC/concurrency/Gemini+fallback/archive/isolation suite), `test_strict_workflow_rbac` (2), `test_user_preferences` (4).
+
+### B. Frontend Vitest & Production Build
+- **Vitest (`npm test`):** **24 passed, 0 failed, 0 skipped** in `14.72s` (`App.test.tsx`, mocked `fetch`), including Simulation Lab workflow/modal/fallback/delete tests and TopBar responsive long-name avatar/truncation/tooltip/dropdown regression.
+- **TypeScript + Vite Build (`npm run build` — `tsc -b && vite build`):** **PASS** — `2,094` modules built in `11.29s`, `0` TypeScript or bundler errors.
+
+### C. Live Browser Verification (Post-Header-Fix Regression + Mobile TopBar Matrix)
+- **8-Width Mobile/Desktop Header Matrix (`320, 360, 375, 390, 430, 768, 1024, 1440`px):** **PASS** across `Admin` (`Light`), `Analyst` (`Dark`), and `Delivery Agent` (`Light`, `Vikramjeet Verma`): `0` horizontal overflow (`htmlW <= vw`), visible avatar (`topbar-user-avatar`), visible truncated employee name (`topbar-user-name`) & breadcrumb, accessible theme/notification/dropdown controls, and `0` pairwise overlaps. (`36`-character synthetic text injection was verified in Vitest DOM because `page.evaluate` is disabled in the browser sandbox.)
+- **4-Role Full Application Regression (`http://localhost:5173` → Atlas):** **PASS** — Admin (`/dashboard`, `/users` `6` employees, `/audit-logs` verified `844`–`849` entries, `/settings`), Analyst (`/claims` `51`, `/workstation/CLM-2085` 7 agents, `/evidence-inspector`, `/reports?claim=CLM-2085`, Global AI Chatbot, Simulation Lab `SIM-0FB81CD5` Create/Edit/Run 1 `44.0 Medium`/Run 2 `61.0 High`/Inspect Stored Run `0 POST /run`/Archive/Restore/Re-archive + Dark/Light toggle), Supervisor (`/review-center`, `/reports` `Resend Email` visible, `/simulation-lab` without `Edit`/`Delete`), Delivery Agent (`/delivery-portal` `33` assigned claims, `CLM-9982` locked feedback + `EVD-BF2F5E29` image, `/simulation-lab` redirect guard). **0 console errors**; **0 unexpected HTTP `>=400` responses**.
+
+### D. Prior Dated Simulation Lab Acceptance Run (`2026-12-24` Pre-Header-Fix Baseline)
+- **Result:** **10 / 10 PASS** (`Tests 1–10` on `SIM-9CD536DD` covering live Gemini `61.0 High` & transient HTTP 503 deterministic fallback `44.0 Medium`, `AG-03 Not executed`, direct API `401/403/409/410` RBAC/concurrency/archive guards, and `0` operational Atlas collection deltas).
+
+### E. Phase 6 Post-Regression MongoDB Atlas Integrity Audit
+- **Result:** **PASS** — `0` deltas across all `16` real operational collections (`return_claims: 51`, `customers: 40`, `orders: 114`, `evidence: 25`, `investigations: 31`, `users: 6`, `policies: 3`, `audit_logs_atlas_seed_archive: 118`); `active_audit_chain` (`849` entries) `verified: true`; `archived_audit_chain` (`118` entries) `verified: true`; `0` foreign-key orphans; employee theme preferences preserved (`Admin=light`, `Analyst=dark`, `Supervisor=dark`, `USR-DLV-01=light`).
+
+### F. Not Tested
+- Live outbound SMTP external inbox delivery after Atlas migration ( intentionally withheld to protect test recipients).
+- Live HTTP `429` burst rate saturation & `docker compose up --build` container runtime.
+
+---
+
+## Historical Section (2026-12-17 Baseline)
+# RETURN SHIELD AI — FINAL TEST EXECUTION RESULTS
+
 **Execution Date:** 2026-12-17  
 **Environment:** Windows 11/10 · Python `3.14.0` (`backend/.venv`) · Node.js / Vite `v6.4.6` · MongoDB `8.0.4` (`127.0.0.1:27017`) · Tesseract OCR `5.5.3.20260724`  
 **Accuracy Commitment:** Every test listed below reports actual observed execution output from this session. Any capability not tested against a live external service (such as the real Gemini API without a local key) is explicitly marked `NOT TESTED`.

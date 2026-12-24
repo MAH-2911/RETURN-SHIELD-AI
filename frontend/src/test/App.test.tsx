@@ -2710,4 +2710,545 @@ describe('Return Shield AI Frontend Tests', () => {
     expect(screen.getByText('IMP-HIST-001')).toBeInTheDocument()
     expect(screen.getByText('historical_batch.zip')).toBeInTheDocument()
   })
+
+  it('supports Simulation Lab create, validation, execution, AI/fallback explanation, delete confirmation, cancel, and API error handling', async () => {
+    const analystUser = {
+      id: 'u1',
+      user_code: 'USR-ANANYA-04',
+      full_name: 'Ananya Sharma',
+      email: 'ananya.sharma@returnshield.in',
+      role: 'Senior Fraud Analyst',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      preferences: { theme: 'dark' },
+    }
+    localStorage.setItem('rs_access_token', 'fake-analyst-jwt')
+
+    let sims: any[] = [
+      {
+        simulation_id: 'SIM-SEED-01',
+        name: 'Baseline Seed Sim',
+        description: 'Existing saved simulation.',
+        scenario_type: 'normal_customer',
+        scenario_label: 'Normal Customer',
+        configuration: {
+          scenario_type: 'normal_customer',
+          scenario_label: 'Normal Customer',
+          reason_category: 'Size / Fit Issue',
+          reason_text: 'Ordered wrong size',
+          customer_name: 'Synthetic Subject',
+          product_sku: 'SHOE-RUN9',
+          product_name: 'Running Shoes',
+          product_category: 'Footwear & Apparel',
+          return_window_days: 14,
+          refund_amount_inr: 3499,
+          include_evidence: true,
+          claims_90d: 1,
+          flagged_links: 0,
+        },
+        created_by_id: 'USR-ANANYA-04',
+        created_by_name: 'Ananya Sharma',
+        created_by_email: 'ananya.sharma@returnshield.in',
+        created_by_role: 'Senior Fraud Analyst',
+        created_at: '2026-12-20T10:00:00Z',
+        updated_at: '2026-12-20T10:00:00Z',
+        execution_status: 'draft',
+        execution_count: 0,
+        last_executed_at: null,
+        latest_execution_id: null,
+        latest_execution: null,
+        latest_risk_score: null,
+        latest_risk_category: null,
+        is_deleted: false,
+        is_synthetic: true,
+      },
+    ]
+    const execsBySim: Record<string, any[]> = {}
+    let nextSource: 'gemini' | 'deterministic_fallback' = 'gemini'
+    let failDelete = false
+
+    const mockFetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      const method = (init?.method || 'GET').toUpperCase()
+      if (u.includes('/auth/me')) {
+        return { ok: true, status: 200, json: async () => analystUser }
+      }
+      if (u.includes('/users/me/preferences')) {
+        return { ok: true, status: 200, json: async () => ({ theme: 'dark', is_default: false }) }
+      }
+      if (u.includes('/notifications')) {
+        return { ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) }
+      }
+      if (u.includes('/chatbot/health')) {
+        return { ok: true, status: 200, json: async () => ({ status: 'ready', enabled: true }) }
+      }
+      if (u.includes('/chatbot/conversations')) {
+        return { ok: true, status: 200, json: async () => ({ items: [] }) }
+      }
+      if (u.includes('/chatbot/suggestions')) {
+        return { ok: true, status: 200, json: async () => ({ suggestions: [] }) }
+      }
+      if (u.includes('/products')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: [{ sku: 'CAM-4K88', name: '4K Mirrorless Camera Body', price_inr: 64500, category: 'Consumer Electronics' }],
+          }),
+        }
+      }
+      if (u.includes('/simulation/scenarios')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            scenarios: [
+              {
+                scenario_type: 'empty_box_allegation',
+                label: 'Empty-Box Allegation',
+                reason_category: 'Empty Box Received',
+                default_amount_inr: 64500,
+                default_sku: 'CAM-4K88',
+                default_include_evidence: false,
+                default_claims_90d: 3,
+                default_flagged_links: 1,
+                description: 'Outer carton arrived sealed but product box empty.',
+              },
+            ],
+          }),
+        }
+      }
+      if (u.match(/\/simulation\/[^/]+\/run$/) && method === 'POST') {
+        const simId = u.split('/simulation/')[1].split('/run')[0]
+        const sim = sims.find((s) => s.simulation_id === simId)
+        const execId = nextSource === 'gemini' ? 'SIMEXE-GEM-1' : 'SIMEXE-FBK-2'
+        const execDoc = {
+          execution_id: execId,
+          simulation_id: simId,
+          status: 'completed',
+          is_synthetic: true,
+          isolated_context: true,
+          inputs_used: sim.configuration,
+          assessment: {
+            assessment_id: 'RSK-SIM-1',
+            claim_id: simId,
+            investigation_id: execId,
+            composite_score: 68.5,
+            risk_category: 'High',
+            confidence: 0.78,
+            data_completeness: 75.0,
+            critical_rule_applied: 'High risk band (60–79); analyst review required.',
+            factors: [
+              {
+                factor_key: 'behavioral_anomalies',
+                factor_name: 'Behavioral anomalies',
+                weight_percent: 25,
+                raw_factor_score: 66,
+                weighted_contribution: 16.5,
+                is_missing: false,
+                is_significant: true,
+                evidence_summary: 'High-value return skew flagged.',
+                evidence_refs: [],
+              },
+              {
+                factor_key: 'visual_evidence_mismatch',
+                factor_name: 'Visual evidence mismatch',
+                weight_percent: 25,
+                raw_factor_score: 0,
+                weighted_contribution: 0,
+                is_missing: true,
+                is_significant: false,
+                evidence_summary: 'No visual evidence supplied (AG-03 not executed).',
+                evidence_refs: [],
+              },
+            ],
+            missing_evidence: ['Visual evidence excluded (scored neutrally at 0).'],
+            counter_evidence: [],
+            calibrated_probability_available: false,
+            calculated_at: '2026-12-24T14:00:00Z',
+          },
+          policy_evaluation: {
+            policy_version: 'POL-v4.3',
+            eligible_for_auto_refund: false,
+            recommended_action: 'Request Additional Evidence',
+            triggered_rules: [{ rule_code: 'POL-VALUE-02', severity: 'Medium', message: 'Refund exceeds high-value trigger.' }],
+            recommendations: ['Hold instant refund until physical inspection.'],
+          },
+          agent_breakdown: [
+            {
+              agent_code: 'AG-01',
+              agent_name: 'Claim Analysis',
+              status: 'executed',
+              investigated: 'Claim metadata and weight consistency',
+              inputs_used: {},
+              findings: ['Courier manifest weight gap observed.'],
+              risk_impact: 'increased_risk',
+              weighted_contribution: 8.5,
+              weight_percent: 10,
+              why_it_matters: 'Physical weight delta is primary hard evidence.',
+            },
+            {
+              agent_code: 'AG-03',
+              agent_name: 'Visual Evidence',
+              status: 'not_executed',
+              investigated: 'Visual evidence disabled in simulation settings',
+              inputs_used: {},
+              findings: [],
+              risk_impact: 'not_executed',
+              weighted_contribution: 0,
+              weight_percent: 25,
+              why_it_matters: 'Not executed: scored neutrally at 0.',
+            },
+          ],
+          explanation_justification: {
+            executive_summary: {
+              scenario_simulated: 'Empty-Box Allegation',
+              what_happened: 'Outer carton arrived empty.',
+              final_result: '68.5/100 (High) · Request Additional Evidence',
+              risk_category: 'High',
+              narrative: nextSource === 'gemini' ? 'Gemini verified high-risk weight narrative.' : 'Deterministic fallback narrative.',
+              what_it_means: 'Falls in High tier under POL-v4.3.',
+            },
+            risk_score_justification: {
+              composite_score: 68.5,
+              risk_category: 'High',
+              confidence: 0.78,
+              data_completeness: 75.0,
+              critical_rule_applied: 'High risk band (60–79); analyst review required.',
+              narrative: 'Score equals weighted policy factor sum.',
+              factors: [
+                {
+                  factor_key: 'behavioral_anomalies',
+                  factor_name: 'Behavioral anomalies',
+                  weight_percent: 25,
+                  raw_factor_score: 66,
+                  weighted_contribution: 16.5,
+                  is_missing: false,
+                  is_significant: true,
+                  evidence_summary: 'High-value return skew.',
+                  evidence_refs: [],
+                  impact_direction: 'increased_risk',
+                },
+                {
+                  factor_key: 'visual_evidence_mismatch',
+                  factor_name: 'Visual evidence mismatch',
+                  weight_percent: 25,
+                  raw_factor_score: 0,
+                  weighted_contribution: 0,
+                  is_missing: true,
+                  is_significant: false,
+                  evidence_summary: 'Missing (scored neutrally at 0).',
+                  evidence_refs: [],
+                  impact_direction: 'insufficient_data',
+                },
+              ],
+              increased_risk_factors: ['Behavioral anomalies (+16.5 pts)'],
+              low_or_neutral_factors: [],
+              insufficient_data_factors: ['Visual evidence mismatch'],
+            },
+            agent_by_agent: [
+              {
+                agent_code: 'AG-01',
+                agent_name: 'Claim Analysis',
+                status: 'executed',
+                investigated: 'Claim metadata',
+                inputs_used: {},
+                findings: ['Courier weight delta observed.'],
+                risk_impact: 'increased_risk',
+                weighted_contribution: 8.5,
+                weight_percent: 10,
+                why_it_matters: 'Weight delta signal.',
+              },
+              {
+                agent_code: 'AG-03',
+                agent_name: 'Visual Evidence',
+                status: 'not_executed',
+                investigated: 'Disabled in simulation',
+                inputs_used: {},
+                findings: [],
+                risk_impact: 'not_executed',
+                weighted_contribution: 0,
+                weight_percent: 25,
+                why_it_matters: 'Scored neutrally at 0.',
+              },
+            ],
+            evidence_and_indicators: {
+              observed_facts: ['Refund amount: INR 64,500'],
+              derived_signals: ['POL-VALUE-02 triggered'],
+              statistical_anomalies: ['High-value return skew'],
+              graph_relationships: ['Subnet proximity'],
+              model_interpretations: ['High risk band'],
+              missing_or_insufficient: ['AG-03 photo omitted'],
+            },
+            policy_justification: {
+              policy_version: 'POL-v4.3',
+              recommended_action: 'Request Additional Evidence',
+              eligible_for_auto_refund: false,
+              triggered_rules: [{ rule_code: 'POL-VALUE-02', message: 'High-value threshold triggered' }],
+              recommendations: ['Hold instant refund'],
+              conditions_evaluated: [
+                {
+                  rule_code: 'POL-VALUE-02',
+                  condition: 'High-value threshold',
+                  threshold_value: '>= INR 10,000',
+                  observed_value: 'INR 64,500',
+                  satisfied: true,
+                  outcome: 'Hold instant refund',
+                },
+              ],
+              why_recommended: 'Follows POL-v4.3 high-value and missing-photo thresholds.',
+            },
+            alternative_outcomes: [
+              {
+                counterfactual_key: 'clean_behavioral_velocity',
+                scenario_question: 'If customer had clean return history',
+                calculation_type: 'engine_counterfactual_run',
+                resulting_score: 42.1,
+                score_delta: -26.4,
+                resulting_risk_category: 'Medium',
+                category_changed: true,
+                resulting_recommended_action: 'Mark for Further Investigation',
+                action_changed: true,
+              },
+            ],
+            limitations_and_confidence: {
+              confidence: 0.78,
+              data_completeness: 75.0,
+              uncertainty_statement: 'Experimental heuristic signals only.',
+              missing_inputs: ['Visual evidence omitted'],
+              limitations: ['Synthetic simulation only.'],
+              fallback_used: nextSource !== 'gemini',
+            },
+            final_conclusion: {
+              conclusion: 'Scenario scored 68.5/100 (High) under POL-v4.3.',
+              experimental_disclaimer: 'Simulation results are experimental and do not represent a real customer investigation.',
+            },
+            generation_metadata: {
+              explanation_source: nextSource,
+              llm_provider: nextSource === 'gemini' ? 'gemini' : 'deterministic',
+              llm_model: nextSource === 'gemini' ? 'gemini-3.5-flash-lite' : 'deterministic_template',
+              generated_at: '2026-12-24T14:00:00Z',
+              authoritative_score_locked: true,
+            },
+          },
+          generation_metadata: {
+            explanation_source: nextSource,
+            llm_provider: nextSource === 'gemini' ? 'gemini' : 'deterministic',
+            llm_model: nextSource === 'gemini' ? 'gemini-3.5-flash-lite' : 'deterministic_template',
+            generated_at: '2026-12-24T14:00:00Z',
+            authoritative_score_locked: true,
+          },
+          summary: '[SYNTHETIC SIMULATION] Score 68.5/100 (High).',
+          executed_at: '2026-12-24T14:00:00Z',
+        }
+        sim.execution_status = 'completed'
+        sim.execution_count += 1
+        sim.last_executed_at = '2026-12-24T14:00:00Z'
+        sim.latest_risk_score = 68.5
+        sim.latest_risk_category = 'High'
+        sim.latest_execution = execDoc
+        execsBySim[simId] = [execDoc, ...(execsBySim[simId] || [])]
+        return { ok: true, status: 200, json: async () => execDoc }
+      }
+      if (u.match(/\/simulation\/SIM-[^/]+$/) && method === 'DELETE') {
+        if (failDelete) {
+          return { ok: false, status: 409, json: async () => ({ detail: 'Cannot delete while running.' }) }
+        }
+        const simId = u.split('/simulation/')[1]
+        const sim = sims.find((s) => s.simulation_id === simId)
+        sim.is_deleted = true
+        return { ok: true, status: 200, json: async () => ({ message: 'Simulation archived safely.', simulation: sim }) }
+      }
+      if (u.match(/\/simulation\/SIM-[^/]+$/) && method === 'GET') {
+        const simId = u.split('/simulation/')[1]
+        const sim = sims.find((s) => s.simulation_id === simId)
+        return { ok: true, status: 200, json: async () => ({ simulation: sim, execution_history: execsBySim[simId] || [] }) }
+      }
+      if (u.includes('/simulation') && method === 'POST') {
+        const body = JSON.parse(String(init?.body || '{}'))
+        const created = {
+          simulation_id: 'SIM-NEW-99',
+          name: body.name,
+          description: body.description,
+          scenario_type: body.scenario_type,
+          scenario_label: 'Empty-Box Allegation',
+          configuration: {
+            scenario_type: body.scenario_type,
+            scenario_label: 'Empty-Box Allegation',
+            reason_category: 'Empty Box Received',
+            reason_text: 'Outer carton empty.',
+            customer_name: body.customer_name,
+            product_sku: body.product_sku || 'CAM-4K88',
+            product_category: 'Consumer Electronics',
+            return_window_days: 7,
+            refund_amount_inr: body.refund_amount_inr || 64500,
+            include_evidence: Boolean(body.include_evidence),
+            claims_90d: body.claims_90d_override ?? 3,
+            flagged_links: body.flagged_links_override ?? 1,
+          },
+          created_by_id: 'USR-ANANYA-04',
+          created_by_name: 'Ananya Sharma',
+          created_by_email: 'ananya.sharma@returnshield.in',
+          created_by_role: 'Senior Fraud Analyst',
+          created_at: '2026-12-24T14:00:00Z',
+          updated_at: '2026-12-24T14:00:00Z',
+          execution_status: 'draft',
+          execution_count: 0,
+          last_executed_at: null,
+          latest_execution_id: null,
+          latest_execution: null,
+          latest_risk_score: null,
+          latest_risk_category: null,
+          is_deleted: false,
+          is_synthetic: true,
+        }
+        sims = [created, ...sims]
+        return { ok: true, status: 201, json: async () => created }
+      }
+      if (u.includes('/simulation') && method === 'GET') {
+        const active = sims.filter((s) => !s.is_deleted)
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: active,
+            overview: {
+              total_simulations: active.length,
+              completed_simulations: active.filter((s) => s.execution_status === 'completed').length,
+              running_simulations: 0,
+              failed_simulations: 0,
+              draft_simulations: active.filter((s) => s.execution_status === 'draft').length,
+              archived_simulations: sims.filter((s) => s.is_deleted).length,
+              recently_executed: [],
+            },
+          }),
+        }
+      }
+      return { ok: true, status: 200, json: async () => ({}) }
+    })
+    vi.stubGlobal('fetch', mockFetch)
+
+    renderApp('/simulation-lab')
+    expect(await screen.findByText('Baseline Seed Sim')).toBeInTheDocument()
+
+    // 1. Open Create modal and verify validation prevents invalid short name
+    fireEvent.click(screen.getByTestId('open-create-simulation-btn'))
+    expect(await screen.findByText('Create Saved Simulation')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review Configuration' }))
+    expect(await screen.findByText(/Simulation name must be at least 3 characters/i)).toBeInTheDocument()
+
+    // 2. Fill valid fields, review configuration, and save without executing immediately
+    fireEvent.change(screen.getByPlaceholderText(/High-Value Camera Empty-Box Stress Test/i), {
+      target: { value: 'Empty Box Stress Check' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/State what fraud hypothesis/i), {
+      target: { value: 'Verify policy POL-v4.3 and AG-03 omitted notice.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Review Configuration' }))
+    expect(await screen.findByText('Configuration Review')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('confirm-save-simulation-btn'))
+
+    expect(await screen.findByText(/created as Draft/i)).toBeInTheDocument()
+    expect(screen.getAllByText('Empty Box Stress Check').length).toBeGreaterThanOrEqual(1)
+
+    // 3. Execute saved simulation -> displays Gemini explanation, POL-v4.3 justification, counterfactuals & AG-03 Not executed
+    fireEvent.click(screen.getByTestId('run-sim-btn-SIM-NEW-99'))
+    expect(await screen.findByTestId('simulation-explanation-justification')).toBeInTheDocument()
+    expect(screen.getByTestId('explanation-source-badge')).toHaveTextContent('Gemini AI')
+    expect(screen.getAllByText(/POL-v4.3/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/Not executed/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/If customer had clean return history/)).toBeInTheDocument()
+
+    // 4. Re-run with fallback -> displays Deterministic Fallback Template indicator cleanly
+    nextSource = 'deterministic_fallback'
+    fireEvent.click(screen.getByTestId('detail-run-simulation-btn'))
+    await waitFor(() => {
+      expect(screen.getByTestId('explanation-source-badge')).toHaveTextContent('Deterministic Fallback Template')
+    })
+
+    // 5. Delete confirmation: Cancel keeps simulation, API error shows message, Confirm removes active simulation
+    fireEvent.click(screen.getByTestId('delete-sim-btn-SIM-NEW-99'))
+    expect(await screen.findByText(/archive simulation/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cancel-delete-sim-btn'))
+    expect(screen.queryByTestId('confirm-delete-sim-btn')).not.toBeInTheDocument()
+
+    failDelete = true
+    fireEvent.click(screen.getByTestId('delete-sim-btn-SIM-NEW-99'))
+    fireEvent.click(screen.getByTestId('confirm-delete-sim-btn'))
+    expect(await screen.findByText(/Cannot delete while running/i)).toBeInTheDocument()
+
+    failDelete = false
+    fireEvent.click(screen.getByTestId('confirm-delete-sim-btn'))
+    expect(await screen.findByText(/archived safely/i)).toBeInTheDocument()
+  })
+
+  it('keeps TopBar avatar visible, truncates long employee names cleanly, and preserves full-name access via tooltip/menu', async () => {
+    const longName = 'Dr. Balasubramanian Venkateshwaranathan'
+    const longUser = {
+      id: 'u-long',
+      user_code: 'USR-LONG-01',
+      full_name: longName,
+      email: 'balasubramanian@returnshield.in',
+      role: 'admin',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      preferences: { theme: 'light' },
+    }
+    localStorage.setItem('rs_access_token', 'fake-admin-long-jwt')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url)
+        if (u.includes('/auth/me')) return { ok: true, status: 200, json: async () => longUser }
+        if (u.includes('/users/me/preferences')) return { ok: true, status: 200, json: async () => ({ theme: 'light', is_default: false }) }
+        if (u.includes('/notifications')) return { ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) }
+        if (u.includes('/analytics/dashboard')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              kpis: {
+                total_claims: 51,
+                pending_review: 2,
+                awaiting_investigation: 0,
+                suspicious_claims: 0,
+                high_risk_claims: 12,
+                critical_risk_claims: 0,
+                investigations_completed: 31,
+              },
+              risk_distribution: { Low: 10, Medium: 10, High: 12, Critical: 0 },
+              claims_over_time: [],
+              category_trends_inr: [],
+              typology_distribution: [],
+              outcomes: {},
+              recent_suspicious_claims: [],
+              recent_activity: [],
+              is_synthetic_dataset: true,
+            }),
+          }
+        }
+        if (u.includes('/chatbot')) return { ok: true, status: 200, json: async () => ({ items: [], suggestions: [], status: 'ready' }) }
+        return { ok: true, status: 200, json: async () => ({}) }
+      })
+    )
+
+    renderApp('/dashboard')
+    const userBtn = await screen.findByTestId('topbar-user-menu-btn')
+    const avatar = screen.getByTestId('topbar-user-avatar')
+    const nameEl = screen.getByTestId('topbar-user-name')
+
+    expect(avatar).toBeVisible()
+    expect(avatar).toHaveTextContent('DV')
+    expect(nameEl).toHaveClass('truncate', 'min-w-0')
+    expect(userBtn).toHaveAttribute('title', `${longName} (Admin)`)
+    expect(userBtn).toHaveAttribute('aria-label', `${longName} account menu`)
+    expect(screen.getByTestId('global-theme-toggle')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeVisible()
+
+    fireEvent.click(userBtn)
+    const dropdown = await screen.findByTestId('topbar-user-dropdown')
+    expect(dropdown).toBeInTheDocument()
+    expect(screen.getByTestId('dropdown-full-name')).toHaveTextContent(longName)
+    expect(screen.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+  })
 })

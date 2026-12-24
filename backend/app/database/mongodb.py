@@ -266,6 +266,14 @@ def ensure_indexes(db: Database) -> None:
         name="claim_import_previews_ttl",
     )
 
+    db["simulations"].create_index([("simulation_id", ASCENDING)], unique=True)
+    db["simulations"].create_index([("is_deleted", ASCENDING), ("created_at", DESCENDING)])
+    db["simulations"].create_index([("created_by_id", ASCENDING), ("created_at", DESCENDING)])
+    db["simulations"].create_index([("execution_status", ASCENDING)])
+
+    db["simulation_executions"].create_index([("execution_id", ASCENDING)], unique=True)
+    db["simulation_executions"].create_index([("simulation_id", ASCENDING), ("executed_at", DESCENDING)])
+
 
 def serialize_doc(doc: dict[str, Any] | None) -> dict[str, Any] | None:
     if doc is None:

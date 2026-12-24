@@ -548,3 +548,203 @@ export interface BulkImportRecord {
   created_at: string
   completed_at?: string | null
 }
+
+export type SimulationExecutionStatus = 'draft' | 'running' | 'completed' | 'failed'
+
+export interface SimulationScenarioItem {
+  scenario_type: string
+  label: string
+  reason_category: string
+  default_amount_inr: number
+  default_sku?: string | null
+  default_include_evidence?: boolean
+  default_claims_90d?: number
+  default_flagged_links?: number
+  description: string
+}
+
+export interface SimulationConfig {
+  scenario_type: string
+  scenario_label: string
+  reason_category: string
+  reason_text: string
+  customer_name: string
+  product_sku?: string | null
+  product_name?: string
+  product_category: string
+  return_window_days: number
+  refund_amount_inr: number
+  include_evidence: boolean
+  claims_90d: number
+  flagged_links: number
+  custom_notes?: string | null
+}
+
+export interface SimulationAgentBreakdownItem {
+  agent_code: string
+  agent_name: string
+  status: 'executed' | 'not_executed' | 'failed'
+  investigated: string
+  inputs_used: Record<string, unknown>
+  findings: string[]
+  risk_impact: 'increased_risk' | 'kept_risk_low' | 'moderate_signal' | 'insufficient_data' | 'neutral' | 'not_executed'
+  weighted_contribution: number | null
+  weight_percent: number | null
+  why_it_matters: string
+}
+
+export interface SimulationPolicyCondition {
+  rule_code: string
+  condition: string
+  threshold_value: string
+  observed_value: string
+  satisfied: boolean
+  outcome: string
+}
+
+export interface SimulationCounterfactual {
+  counterfactual_key: string
+  scenario_question: string
+  calculation_type: string
+  resulting_score: number
+  score_delta: number
+  resulting_risk_category: RiskCategory
+  category_changed: boolean
+  resulting_recommended_action: string
+  action_changed: boolean
+}
+
+export interface SimulationExplanationJustification {
+  executive_summary: {
+    scenario_simulated: string
+    what_happened: string
+    final_result: string
+    risk_category: RiskCategory
+    narrative: string
+    what_it_means: string
+  }
+  risk_score_justification: {
+    composite_score: number
+    risk_category: RiskCategory
+    confidence: number
+    data_completeness: number
+    critical_rule_applied: string
+    narrative: string
+    factors: Array<RiskFactorBreakdown & { impact_direction: string }>
+    increased_risk_factors: string[]
+    low_or_neutral_factors: string[]
+    insufficient_data_factors: string[]
+  }
+  agent_by_agent: SimulationAgentBreakdownItem[]
+  evidence_and_indicators: {
+    observed_facts: string[]
+    derived_signals: string[]
+    statistical_anomalies: string[]
+    graph_relationships: string[]
+    model_interpretations: string[]
+    missing_or_insufficient: string[]
+  }
+  policy_justification: {
+    policy_version: string
+    recommended_action: string
+    eligible_for_auto_refund: boolean
+    triggered_rules: Array<{ rule_code: string; severity?: string; message: string }>
+    recommendations: string[]
+    conditions_evaluated: SimulationPolicyCondition[]
+    why_recommended: string
+  }
+  alternative_outcomes: SimulationCounterfactual[]
+  limitations_and_confidence: {
+    confidence: number
+    data_completeness: number
+    uncertainty_statement: string
+    missing_inputs: string[]
+    limitations: string[]
+    fallback_used: boolean
+    llm_error?: string | null
+  }
+  final_conclusion: {
+    conclusion: string
+    experimental_disclaimer: string
+  }
+  generation_metadata: {
+    explanation_source: 'gemini' | 'deterministic_fallback'
+    llm_provider: string
+    llm_model: string
+    llm_error?: string | null
+    generated_at: string
+    authoritative_score_locked: boolean
+  }
+}
+
+export interface SimulationExecution {
+  execution_id: string
+  simulation_id: string
+  status: 'completed' | 'failed'
+  is_synthetic: boolean
+  isolated_context: boolean
+  inputs_used: SimulationConfig
+  assessment: RiskAssessment | null
+  policy_evaluation: {
+    policy_version: string
+    eligible_for_auto_refund: boolean
+    recommended_action: string
+    triggered_rules: Array<{ rule_code: string; severity?: string; message: string }>
+    recommendations: string[]
+  } | null
+  agent_breakdown: SimulationAgentBreakdownItem[]
+  explanation_justification: SimulationExplanationJustification | null
+  generation_metadata?: SimulationExplanationJustification['generation_metadata']
+  summary: string
+  executed_by_id?: string
+  executed_by_name?: string
+  executed_by_email?: string
+  started_at?: string
+  executed_at: string
+  duration_ms?: number
+  error_message?: string | null
+}
+
+export interface SavedSimulation {
+  simulation_id: string
+  name: string
+  description: string
+  scenario_type: string
+  scenario_label: string
+  configuration: SimulationConfig
+  created_by_id: string
+  created_by_name: string
+  created_by_email: string
+  created_by_role: string
+  created_at: string
+  updated_at: string
+  execution_status: SimulationExecutionStatus
+  execution_count: number
+  last_executed_at?: string | null
+  latest_execution_id?: string | null
+  latest_execution?: SimulationExecution | null
+  latest_risk_score?: number | null
+  latest_risk_category?: RiskCategory | null
+  is_deleted: boolean
+  deleted_at?: string | null
+  deleted_by_email?: string | null
+  is_synthetic: boolean
+}
+
+export interface SimulationOverview {
+  total_simulations: number
+  completed_simulations: number
+  running_simulations: number
+  failed_simulations: number
+  draft_simulations: number
+  archived_simulations: number
+  recently_executed: Array<{
+    simulation_id: string
+    name: string
+    scenario_label: string
+    execution_status: SimulationExecutionStatus
+    last_executed_at?: string | null
+    latest_risk_score?: number | null
+    latest_risk_category?: RiskCategory | null
+  }>
+}

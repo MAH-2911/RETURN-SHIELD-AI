@@ -145,3 +145,35 @@ Full per-test tables are in `RETURN_SHIELD_AI_FINAL_TEST_RESULTS.md`:
 - **Partially Working Modules (`3 / 21`):** `MOD-18` Google Gemini Integration (implemented & mocked-tested; awaiting user's `.env` `GEMINI_API_KEY` for live verification), `MOD-19` Bounded Rate Limiter (`429` burst not load-tested; single-process memory), `MOD-20` Docker Compose (config updated, `NOT TESTED` on Docker daemon).
 - **Incomplete / Intentionally Omitted (`1 / 21`):** `MOD-21` Public Registration & Self-Service Password Reset (excluded per specification).
 - **Academic Readiness:** **Ready for Demonstration & Submission**; add your `GEMINI_API_KEY` in `.env` per `RETURN_SHIELD_AI_GEMINI_INTEGRATION_GUIDE.md` if demonstrating live external LLM narration alongside the deterministic fallback.
+
+---
+
+## Revision 2 — 2026-12-24 Release Update (MongoDB Atlas, OCR Fix `5478f63`, Enhanced Simulation Lab & Responsive TopBar)
+
+> **Historical Note:** Sections 1–10 above preserve the `2026-12-17` audit snapshot (`RETURN_SHIELD_AI_FINAL_PROJECT_AUDIT.pdf` remains archived as that dated snapshot). This Revision 2 records verified architectural updates completed through `2026-12-24`.
+
+### R2.1 MongoDB Atlas Migration & Dual Audit Chain Integrity
+- **Atlas Deployment:** Migrated operational state (`32` collections, `1,512` local documents) to MongoDB Atlas (`return_shield_ai`), preserving original `ObjectId`s, BSON timestamps, `POL-v4.3` (active policy), canonical Admin role (`role: "admin"` on `USR-ADMIN-01`), Delivery Agent `USR-DLV-01` (`sdfayzan8@gmail.com`, `email_verified: true`), and `25/25` SHA-256 verified evidence files.
+- **Audit Chain Continuity:** Local `754`-entry SHA-256 chain was preserved intact and extended cleanly with migration/operational events (now `849` active entries, `verified: true`). Atlas's pre-migration `118` auto-seeded audit entries were preserved verbatim in `audit_logs_atlas_seed_archive` (`verified: true`, independent `1..118` chain).
+
+### R2.2 OCR Cardinal Orientation Fix (`5478f6355874878b15daace52914b5767feb005a`)
+- Fixed [evidence.py](file:///C:/RETURN-SHIELD-AI/backend/app/cv/evidence.py) so `90/270/180` cardinal rotation checks execute whenever initial `0°` OCR is sparse (`< 24` alnum) or low confidence (`< 65.0`), preventing vertical gibberish glyphs from skipping cardinal orientation recovery (`test_ocr_pipeline.py` `5/5` passed, including `test_ocr_cardinal_and_upright_orientations_regression`).
+
+### R2.3 Enhanced Fraud Simulation Lab Architecture
+- **Database & Schema:** Added isolated collections `simulations` and `simulation_executions` with indexes in [mongodb.py](file:///C:/RETURN-SHIELD-AI/backend/app/database/mongodb.py) and Pydantic validation schemas (`SimulationCreateRequest`, `SimulationUpdateRequest`) in [domain.py](file:///C:/RETURN-SHIELD-AI/backend/app/schemas/domain.py). Never mutates `return_claims`, `customers`, `orders`, `evidence`, `investigations`, `risk_assessments`, or `email_deliveries`.
+- **Execution & Concurrency Engine (`simulation_service.py`, `simulation.py`):**
+  - Supports create without immediate run (`draft`), configuration edit, atomic `409 Conflict` run/delete locking while `running`, safe failure capture (`status: "failed"`, `SimulationConflictError` isolated from engine faults), soft-delete archiving (`410 Gone` execute guard + history preserved), and archive restore.
+  - Authoritative deterministic scoring (`evaluate_risk`), policy rules (`evaluate_policy_rules`, `POL-v4.3`), and `3` in-memory engine counterfactuals are locked on the server; `AG-07` Gemini (`gemini-3.5-flash-lite`) or automatic deterministic fallback generates structured narrative summaries labelled explicitly (`Gemini AI` vs. `Deterministic Fallback Template`) without altering risk scores or policy actions, and stored runs open cleanly without re-invoking Gemini.
+  - Explicit non-fabrication: When `include_evidence=false`, `AG-03 Visual Evidence` renders `Not executed` with empty findings (`[]`).
+  - Synthesizes distinct synthetic audit events (`SIMULATION_CREATED`, `SIMULATION_UPDATED`, `SIMULATION_EXECUTED`, `SIMULATION_EXECUTION_FAILED`, `SIMULATION_DELETED`, `SIMULATION_RESTORED`, `is_synthetic=True`).
+- **Security & RBAC:** Unauthenticated `401`, Delivery Agent `403`/redirected, non-owner Analysts/Supervisors `403` on `PATCH`/`DELETE`/`restore` (creator or `admin` enforced).
+- **UI & 8-Section Explanation (`SimulationLabPage.tsx`, `SimulationFormModal.tsx`, `SimulationDeleteModal.tsx`, `SimulationExplanationTab.tsx`):** Overview KPIs, searchable/filterable list with `Show Archived`, pre-save Configuration Review step, Confirmation Delete modal, Recharts factor chart, and 7-tab details view including all 8 explanation sections in both Dark and Light themes.
+
+### R2.4 Responsive TopBar Mobile Header Fix (`AppShell.tsx`)
+- Resolved long employee name clipping & tablet squeeze across `320px`, `360px`, `375px`, `390px`, `430px`, `768px`, `1024px`, and `1440px` viewports: kept initials avatar visible (`topbar-user-avatar`), applied constrained `truncate min-w-0` ellipsis (`topbar-user-name`), exposed complete untruncated employee name via tooltip (`title`), `aria-label`, and profile dropdown (`dropdown-full-name`), and hid secondary search/sync/breadcrumb text cleanly at narrow breakpoints without hiding essential actions or breaking employee theme isolation.
+
+### R2.5 Revision 2 Verification Summary (`2026-12-24`)
+- **Backend Pytest:** `56 passed, 0 failed` (`497.42s`, isolated `return_shield_ai_test`)
+- **Frontend Vitest & Vite Build:** `24 passed, 0 failed` (`14.72s`); `tsc -b && vite build` `2,094` modules built in `11.29s`
+- **Live Browser & Atlas Integrity:** Dated `2026-12-24` Simulation Lab `10/10` acceptance run + Post-Header-Fix multi-role & `8`-width live browser regression (`0` console errors, `0` failed `>=400` HTTP requests, `0` operational Atlas collection deltas).
+

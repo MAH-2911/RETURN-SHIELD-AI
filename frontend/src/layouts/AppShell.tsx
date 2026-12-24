@@ -306,25 +306,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         {/* Top Navigation Bar */}
-        <header className="topbar-no-print h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
-          <div className="flex items-center gap-gutter-sm">
+        <header
+          data-testid="app-topbar"
+          className="topbar-no-print h-14 bg-surface border-b border-border px-2 sm:px-gutter-lg lg:px-gutter-xl flex items-center justify-between gap-2 sm:gap-gutter-md lg:gap-gutter-lg shrink-0 min-w-0 max-w-full"
+        >
+          <div className="flex items-center gap-1.5 sm:gap-gutter-sm min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden p-gutter-xs rounded-sm text-text-secondary hover:bg-surface-secondary hover:text-text-primary"
+              className="md:hidden p-1.5 rounded-sm text-text-secondary hover:bg-surface-secondary hover:text-text-primary shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm">
-              <span className="font-body text-body-sm text-text-secondary">{sectionName}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-text-secondary" />
-              <span className="font-title text-title-sm text-text-primary">{pageTitle}</span>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm min-w-0">
+              <span className="hidden xl:inline font-body text-body-sm text-text-secondary whitespace-nowrap">
+                {sectionName}
+              </span>
+              <ChevronRight className="hidden xl:inline w-3.5 h-3.5 text-text-secondary shrink-0" />
+              <span className="font-title text-title-sm text-text-primary truncate min-w-0">
+                {pageTitle}
+              </span>
             </nav>
           </div>
 
-          <div className="flex items-center gap-gutter-md">
-            <form onSubmit={handleGlobalSearch} className="relative w-64 hidden md:block">
+          <div className="flex items-center gap-1.5 sm:gap-gutter-md shrink-0 min-w-0 max-w-full">
+            <form onSubmit={handleGlobalSearch} className="relative w-44 xl:w-64 hidden lg:block">
               <Search className="w-4 h-4 text-text-secondary absolute left-gutter-md top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -337,7 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div
               data-testid="live-sync-indicator"
-              className="hidden sm:flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-xs bg-surface-secondary border border-border text-label-sm font-label"
+              className="hidden lg:flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-xs bg-surface-secondary border border-border text-label-sm font-label"
             >
               <span
                 className={`w-2 h-2 rounded-full ${
@@ -364,7 +371,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <span className="font-body text-body-sm text-text-secondary tabular-nums hidden lg:inline">
+            <span className="font-body text-body-sm text-text-secondary tabular-nums hidden xl:inline">
               {formatDateDDMMMYYYY(new Date().toISOString())}
             </span>
 
@@ -420,7 +427,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-gutter-sm w-80 bg-surface border border-border rounded shadow-sm z-40 flex flex-col">
+                <div className="absolute right-0 mt-gutter-sm w-80 max-w-[calc(100vw-1rem)] bg-surface border border-border rounded shadow-sm z-40 flex flex-col">
                   <div className="px-gutter-md py-gutter-sm border-b border-border flex items-center justify-between">
                     <span className="font-title text-title-sm text-text-primary">Notification Center</span>
                     <button
@@ -456,27 +463,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* User Account Dropdown */}
-            <div className="relative pl-gutter-sm border-l border-border">
+            <div className="relative pl-1.5 sm:pl-gutter-sm border-l border-border min-w-0">
               <button
                 type="button"
+                data-testid="topbar-user-menu-btn"
                 onClick={() => setUserMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-gutter-xs text-label-md font-label text-text-primary hover:text-primary"
+                title={`${user?.full_name || 'User'} (${user?.role === 'admin' ? 'Admin' : user?.role || 'User'})`}
+                aria-label={`${user?.full_name || 'User'} account menu`}
+                className="inline-flex items-center gap-1.5 text-label-md font-label text-text-primary hover:text-primary min-w-0 max-w-full"
               >
-                <span>{user?.full_name || 'User'}</span>
+                <span
+                  data-testid="topbar-user-avatar"
+                  aria-hidden="true"
+                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-primary/15 text-primary border border-primary/25 flex items-center justify-center text-label-sm font-label shrink-0"
+                >
+                  {getInitials(user?.full_name)}
+                </span>
+                <span
+                  data-testid="topbar-user-name"
+                  className="truncate min-w-0 max-w-[4.75rem] min-[375px]:max-w-[6.25rem] min-[430px]:max-w-[8.5rem] sm:max-w-[12rem] lg:max-w-[15rem]"
+                >
+                  {user?.full_name || 'User'}
+                </span>
                 {user?.role === 'admin' && (
                   <span
                     data-testid="admin-role-badge"
-                    className="px-1.5 py-0.5 rounded-xs bg-primary/10 text-primary border border-primary/20 text-label-sm font-label uppercase"
+                    className="hidden min-[375px]:inline-flex px-1.5 py-0.5 rounded-xs bg-primary/10 text-primary border border-primary/20 text-label-sm font-label uppercase shrink-0"
                   >
                     Admin
                   </span>
                 )}
-                <ChevronDown className="w-3.5 h-3.5 text-text-secondary" />
+                <ChevronDown className="w-3.5 h-3.5 text-text-secondary shrink-0" />
               </button>
               {userMenuOpen && (
-                <div className="absolute right-0 mt-gutter-sm w-56 bg-surface border border-border rounded shadow-sm z-40 py-gutter-xs">
+                <div
+                  data-testid="topbar-user-dropdown"
+                  className="absolute right-0 mt-gutter-sm w-64 max-w-[calc(100vw-1rem)] bg-surface border border-border rounded shadow-sm z-40 py-gutter-xs"
+                >
                   <div className="px-gutter-md py-gutter-sm border-b border-border">
-                    <div className="text-label-md font-label text-text-primary">{user?.full_name}</div>
+                    <div data-testid="dropdown-full-name" className="text-label-md font-label text-text-primary break-words">
+                      {user?.full_name}
+                    </div>
                     <div className="text-body-sm text-text-secondary truncate">{user?.email}</div>
                     <div className="text-label-sm text-primary mt-0.5">
                       {user?.role === 'admin' ? 'Admin' : user?.role}

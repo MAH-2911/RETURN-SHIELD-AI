@@ -1,31 +1,22 @@
-# RETURN SHIELD AI — FINAL REMAINING TASKS & MANUAL SETUP
+# RETURN SHIELD AI — FINAL REMAINING TASKS & KNOWN LIMITATIONS
 
-**Audit Date:** 2026-12-17  
-**Overall Academic Project Status:** Core platform, 15 UI screens, 7 agents, Gemini API integration + fallback, Admin recovery, Employee Access Control, authenticated media, non-cardinal OCR deskew, full Pytest (`22/22`), Vitest (`7/7`), and production code-split build (`2,072` modules) are **implemented and verified**.
-
----
-
-## 1. Mandatory User Manual Actions
-
-1. **Configure Local `.env` for Google Gemini & Strong JWT Secret**
-   - Create `C:\RETURN-SHIELD-AI\.env` (copy from [.env.example](file:///c:/RETURN-SHIELD-AI/.env.example)) — `.env` is excluded by `.gitignore`.
-   - Generate a key at `https://aistudio.google.com/apikey` and populate:
-     ```env
-     JWT_SECRET_KEY="YOUR_64_CHAR_RANDOM_HEX_SECRET"
-     LLM_PROVIDER="gemini"
-     LLM_MODEL="gemini-2.5-flash"
-     GEMINI_API_KEY="YOUR_REAL_GEMINI_API_KEY"
-     ```
-   - Restart the FastAPI backend so `Settings` loads `.env`.
-2. **Execute Live Gemini Verification (`PHASE 8`)**
-   - Confirm `/api/v1/system/health` reports `"llm_provider": "gemini"` and `"gemini_api_key_configured": true`.
-   - Run **Re-Run 7-Agent Investigation** on `/workstation/CLM-2085` and confirm the badge switches from **Deterministic Fallback** to **Gemini (`gemini-2.5-flash`)** cleanly.
+**Audit Date:** 2026-12-24  
+**Base Pushed Commit:** `5478f6355874878b15daace52914b5767feb005a` (`fix: correct OCR cardinal orientation detection`)  
+**Release Candidate Status:** Local Simulation Lab + Responsive TopBar changes tested and ready for review/push approval (`master`, local unpushed). Not claimed production-ready.
 
 ---
 
-## 2. Optional Future & Production Hardening Tasks
+## 1. Known Architectural & Integration Limitations
+1. **Local Filesystem Evidence Storage:** Uploaded evidence files (`25` operational images referenced in Atlas `evidence`, plus `data/catalog/` baselines and historical unreferenced files in `data/uploads/`) rely on local disk paths (`UPLOAD_DIR`) rather than cloud object storage (`S3`/`GCS`). Deploying the backend on another host requires syncing `data/uploads/` or migrating to object storage.
+2. **Local Hybrid Vector Search (`atlas_vector_search: false`):** Chatbot retrieval operates using `local_mongodb_hybrid` over `52` indexed chunks (`chatbot_document_chunks`) rather than a managed MongoDB Atlas Vector Search `$vectorSearch` index.
+3. **External SMTP Inbox Delivery (`NOT TESTED` Post-Migration):** SMTP configuration (`smtp.gmail.com:587`, STARTTLS, `16`-character App Password) and historical delivery logs (`44` migrated `email_deliveries` rows) are verified, while live external recipient inbox delivery was intentionally withheld during Atlas regression tests to prevent unwanted emails to real inboxes (`USR-DLV-01`).
+4. **Behavioral Analytics Atlas WAN Latency:** `GET /api/v1/analytics/behavioral` takes `~5s` under idle load (and timed out `>20s` when competing with concurrent Pytest database seeding on Atlas) due to sequential per-customer queries across `40` customers; batching customer order queries into single aggregations is a future optimization.
+5. **Single-Process Rate Limiting & Withheld Calibrated Probabilities:** Rate limiting uses an in-memory bounded `deque` (`2048` IP cap), and calibrated fraud probabilities remain withheld (`calibrated_probability_available=False`) until reconciled post-dispute ground-truth labels accumulate.
 
-1. **Test Containerized Deployment (`docker-compose.yml`):** Run `docker compose up --build` on a Docker Desktop/Linux host to verify end-to-end container networking (`docker-compose.yml` is updated with `VITE_API_BASE_URL=/api/v1` and `ADMIN_*` / `GEMINI_API_KEY` env passthroughs, but not executed in this native Windows session).
-2. **Expose Customer/Order Edit & Policy Weight UI Forms:** Backend now supports full Customer & Order `GET`/`POST`/`PATCH`/`DELETE` (`customers.py`, `orders.py`) and Policy `weights`/`category_rules` (`policies.py`), while UI currently provides creation modals for Customers/Orders (`ReturnClaimsPage.tsx`) and threshold controls for Policies (`PolicyManagementPage.tsx`).
-3. **Production-Grade Distributed Rate Limiter:** `main.py` now bounds and prunes `_rate_buckets` in memory; replace with Redis if deploying multiple Uvicorn worker processes.
-4. **Gate Demo Quick-Fill Credentials & Calibrate ML Probabilities:** Gate `LoginPage.tsx` quick-fill buttons behind `import.meta.env.DEV`, expand Vitest page coverage beyond the 7 core flows, and collect real post-dispute outcomes before calibrating probability estimates.
+---
+
+## 2. Features Intentionally Scoped Out or Untested in Live Prod
+1. **Docker Compose Container Execution (`NOT TESTED`):** `docker-compose.yml` is maintained, but native Windows Python `3.14` Uvicorn + Vite + MongoDB Atlas were used for all test sessions.
+2. **Unreferenced `data/uploads/` Cleanup (Requires Separate Approval):** `data/uploads/` holds `241` previously identified unreferenced files plus `9` Pytest-generated test files (`275` total files excluding `.gitkeep`, alongside the `25` operational DB evidence files). Preserved untouched per no-cleanup policy.
+3. **Simulated Counterfactual Scope:** Simulation Lab computes `3` real in-memory engine counterfactuals (`clean_behavioral_velocity`, `no_graph_links`, `visual_evidence_unavailable`) from preset factor baselines rather than executing full multi-customer NetworkX rebuilds per simulation.
+4. **Pending User Action:** Review the staged/uncommitted Simulation Lab + TopBar changes and approve `git push origin master` when ready.

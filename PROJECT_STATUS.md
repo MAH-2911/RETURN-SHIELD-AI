@@ -1,53 +1,40 @@
-# Return Shield AI — Project Status & Final Verification
+# Return Shield AI — Project Status & Verification Summary
 
-Last Updated: 2026-12-15
-Git Branch: `master`
-
----
-
-## 1. Completed Modules
-- **Authentication & RBAC:** Argon2id password hashing, HS256 JWT tokens, role-based access (`System Administrator`, `Investigation Supervisor`, `Senior Fraud Analyst`, `Fraud Analyst`), public registration disabled (`backend/app/core/security.py`, `backend/app/api/routes/auth.py`, `backend/app/api/routes/users.py`).
-- **MongoDB Primary Persistence:** 15 indexed collections using `ObjectId` + domain IDs (`users`, `customers`, `orders`, `products`, `return_claims`, `evidence`, `investigations`, `agent_executions`, `risk_assessments`, `fraud_relationships`, `policies`, `analyst_decisions`, `audit_logs`, `notifications`, `model_metadata`). Verified on `127.0.0.1:27017` (`return_shield_ai` dev DB + isolated `return_shield_ai_test` test DB).
-- **E-Commerce & Return Claim Management:** Customers, Products (with studio baseline PNG generation), Orders, Return Claims (search, filter, sort, pagination, CSV export, `POST`, `PATCH` inline editing in Workstation).
-- **Seven Specialist Agents & Orchestrator (`backend/app/agents/`):**
-  - `AG-01` Claim Analysis Agent (order-claim consistency, outbound/inbound courier weight variance, `SequenceMatcher` prior-reason similarity)
-  - `AG-02` Graph Investigation Agent (NetworkX cluster & shared-device/IP/address analysis)
-  - `AG-03` Visual Evidence Agent (Pillow, ImageHash `pHash`/`dHash`/`aHash`, OpenCV histogram/diff, cross-claim duplicate image detection via `exact_sha256` & `near_duplicate_phash`, Tesseract OCR `v5.5.3.20260724` with OpenCV preprocessing, rotation recovery, and structured receipt/invoice/shipping-label parsing, EXIF-absent neutrality)
-  - `AG-04` Behavioral Analysis Agent (Scikit-learn `IsolationForest`, 90-day velocity, `<3` orders insufficient-history guardrail)
-  - `AG-05` Risk Intelligence Agent (5-factor weighted scoring `25/25/25/15/10`, confidence & completeness separation, 2-factor Critical safeguard, no upward renormalization on missing data)
-  - `AG-06` Policy Recommendation Agent (configurable rules in MongoDB `policies` collection)
-  - `AG-07` Explanation Agent (provider-independent optional LLM adapter with deterministic clinical fallback)
-- **Fraud Network Visualization:** NetworkX backend + interactive Cytoscape.js canvas (`FraudNetworkPage.tsx`) with cluster cards, relationship filtering, node search, and zoom/fit controls.
-- **Fraud Simulation Lab:** 7 synthetic scenarios with optional MongoDB persistence (`is_synthetic: true`).
-- **Analyst Review Center & Tamper-Evident Audit Logging:** Human-in-the-loop decisions persisted to MongoDB + SHA-256 hash-chained `audit_logs` + `/api/v1/audit-logs/verify`.
-- **Investigation Reports:** Structured JSON dossier + ReportLab downloadable PDF (`/api/v1/reports/{claim_id}/pdf`).
-- **All 15 Stitch-Aligned Frontend Screens:** Implemented in React + TypeScript + Tailwind CSS and wired to live `/api/v1` endpoints, including Workstation inline claim editing (`PATCH /claims/{claim_id}`) and System Settings admin threshold controls (`PATCH /system/settings`).
+**Last Updated:** 2026-12-24  
+**Git Branch:** `master`  
+**Latest Verified GitHub Commit (OCR):** `5478f6355874878b15daace52914b5767feb005a` (`5478f63`)  
+**Current Local Release Candidate:** Simulation Lab CRUD/Justification + Responsive TopBar Fix (`unpushed`, awaiting review)
 
 ---
 
-## 2. Pending / Optional Modules
-- None for the core academic MVP scope. (External LLM API keys in `AG-07` are optional runtime configurations.)
+## 1. Implementation & Verification Matrix
+
+| Area / Module | Implemented | Automated-Test Verified | Live API Verified | Live Browser Verified | Notes |
+|---|---|---|---|---|---|
+| **MongoDB Atlas Migration & Dual Audit Chains** | Yes | Yes (`56/56` Pytest on isolated `return_shield_ai_test`) | Yes (`cluster0.z1uacrt.mongodb.net` `return_shield_ai`) | Yes | Local (`754` logs + `#755..#849` live) verified intact; Atlas pre-seed (`118` logs) preserved in `audit_logs_atlas_seed_archive` |
+| **Authentication, Single Admin RBAC, Employee Access Control & Email OTP** | Yes | Yes (`test_auth.py`, `test_password_policy_and_otp.py`, Vitest) | Yes | Yes (`Admin`, `Analyst`, `Supervisor`, `Delivery Agent`) | `admin@returnshield.in` canonical `admin` role, `USR-DLV-01` (`sdfayzan8@gmail.com`) verified, instant JWT revocation via `token_version` |
+| **Global Employee-Isolated Dark/Light Theme & Responsive TopBar (`AppShell.tsx`)** | Yes | Yes (`test_user_preferences.py`, Vitest TopBar regression) | Yes (`/users/me/preferences`) | Yes (`320, 360, 375, 390, 430, 768, 1024, 1440`px) | Per-employee MongoDB `preferences.theme`; avatar, truncated name, full-name tooltip/dropdown & controls fit without overflow or overlap across all 8 widths |
+| **3-Role Claim Investigation, Delivery Portal & Supervisor Gate** | Yes | Yes (`test_strict_workflow_rbac.py`, `test_delivery_feedback_and_sync.py`, `test_e2e_workflow.py`) | Yes | Yes | Analysts cannot finalize or resend emails; Delivery Agent sees only assigned claims (`33`) with locked feedback + mandatory image (`CLM-9982`); Supervisor renders `ACCEPT`/`REJECT` |
+| **Bulk Excel & ZIP Evidence Import** | Yes | Yes (`test_bulk_import.py`, `test_bulk_zip_evidence.py`, Vitest stale-preview race suite) | Verified via automated suite | Partially verified (modal UI & templates rendered cleanly; live prod ZIP confirm skipped to preserve Atlas claims) | Previews auto-trigger cleanly with `AbortController` session guards |
+| **7-Agent Pipeline (`AG-01`–`AG-07`), OCR Orientation Fix (`5478f63`), & Gemini + Fallback** | Yes | Yes (`test_ocr_pipeline.py` 5/5, `test_agents_risk.py`, `test_gemini_and_fixes.py`) | Yes (`gemini-3.5-flash-lite` + deterministic fallback) | Yes (`/workstation/CLM-2085`, `/evidence-inspector`, `/fraud-network`, `/behavioral-analytics`, `/risk-intelligence`, `/reports`) | Cardinal `0°/90°/180°/270°` blurry OCR fix pushed in `5478f63` |
+| **Fraud Simulation Lab (CRUD, Isolation, History, Archive/Restore, 8-Section Justification)** | Yes | Yes (`test_simulation_lab.py`, Vitest Simulation Lab suite) | Yes (`401/403/409/410` RBAC/concurrency/archive guards) | Yes (`2026-12-24` dated `10/10` acceptance run + Phase 5 post-header regression) | Uses `simulations` & `simulation_executions` (`is_synthetic=true`); zero impact on operational claims/customers/emails |
+| **Enterprise RAG Chatbot & Knowledge Base** | Yes | Yes (`test_chatbot.py`, Vitest) | Yes (`/chatbot/health`, `9` docs, `52` chunks) | Yes (read-only grounded query + non-overlapping bottom-right widget) | Uses `local_mongodb_hybrid` rather than Atlas Vector Search |
+| **PDF Reports & Audit Hash Chain Verification** | Yes | Yes (`test_policies_decisions_audit.py`) | Yes (`RPT-6567` `%PDF`, `849` active + `118` archived logs) | Yes (`RPT-2085.pdf` `5.8 kB` export, `/audit-logs`) | Active policy `POL-v4.3` verified |
 
 ---
 
-## 3. Test Results (Executed Post-Final-Edit)
-- **Frontend Production Build (`npm run build`):** **PASS** (`tsc -b && vite build`, 2,070 modules transformed, built in `19.66s`).
-- **Frontend Tests (`npm test`):** **PASS** (`4 passed, 0 failed, 0 skipped` in `frontend/src/test/App.test.tsx`, `15.97s`; mocked fetch unit tests for Login, Claims, Workstation).
-- **Backend Pytest Suite (`.\.venv\Scripts\pytest.exe -v` against `return_shield_ai_test`):** **PASS** (`17 passed, 0 failed, 0 skipped` in `36.67s`), covering auth/RBAC, claim filters, image upload & cross-claim duplicate detection, real Tesseract OCR (receipt/invoice, shipping label, product photo, rotated/blurry/blank handling, upload-to-investigation pipeline), risk safeguards, policy publishing, audit hash-chain verification, and the 17-step E2E workflow including PDF generation.
-- **Live Uvicorn + MongoDB 13-Step E2E Verification (`verify_phase3_e2e.py`):** **PASS** (`16s`), verifying live analyst login, customer/order/claim creation, evidence upload, all 7 agents executing, risk scoring, policy evaluation, analyst decision persistence, MongoDB document inspection, and SHA-256 audit log verification.
+## 2. Latest Verified Test Results (Post-Final Code Edit, `2026-12-24`)
+- **Backend Pytest (`backend\.venv\Scripts\pytest.exe -v` on `return_shield_ai_test`):** **PASS** — **56 passed, 0 failed, 0 skipped** in `497.42s` across `17` modules.
+- **Frontend Vitest (`npm test`):** **PASS** — **24 passed, 0 failed, 0 skipped** in `14.72s` ([App.test.tsx](file:///C:/RETURN-SHIELD-AI/frontend/src/test/App.test.tsx)).
+- **Frontend Build (`npm run build` — `tsc -b && vite build`):** **PASS** — `2,094` modules built in `11.29s` (`0` TypeScript/bundler errors).
+- **Live Browser Regression (`http://localhost:5173` → Atlas):** **PASS** — Zero console errors, zero unexpected HTTP `>=400` responses; all `8` viewport widths (`320`–`1440`px), `4` roles, and Simulation Lab workflows verified cleanly with `0` operational Atlas deltas.
 
 ---
 
-## 4. Known Limitations
-1. **Tesseract OCR:** Configured with auto-discovery (`TESSERACT_CMD` env var, `PATH`, or `C:\Program Files\Tesseract-OCR\tesseract.exe`) and verified with Tesseract `v5.5.3.20260724`; falls back gracefully if deployed on a host without Tesseract installed. Also, heavily skewed/photographed non-cardinal angles (e.g. 45°) or extreme motion blur may still produce low-confidence or unreadable results (handled cleanly without crashing).
-2. **External LLM (`AG-07`):** `LLM_PROVIDER=none` by default; uses deterministic evidence-synthesizing templates unless `LLM_API_KEY` is configured.
-3. **Synthetic Dataset:** All seeded records carry `is_synthetic: true` and INR currency; synthetic holdout metrics are explicitly separated from live production accuracy.
-4. **Calibrated Probability:** Withheld (`calibrated_probability_available=False`) until reconciled post-dispute ground-truth labels accumulate.
-5. **Academic Scope:** Configured for single-node local demonstration (`127.0.0.1`), not clustered multi-tenant production deployment.
-
----
-
-## 5. Next Development Steps (Post-Submission / Future Work)
-1. Install native Tesseract OCR binary on target host or deploy via `backend/Dockerfile` (which includes `tesseract-ocr`) for live OCR extraction.
-2. Connect a MongoDB Atlas connection string (`MONGODB_URI`) and strong `JWT_SECRET_KEY` in `.env` for cloud deployment.
-3. Accumulate labeled post-dispute outcomes to train and calibrate probability outputs separately from heuristic scores.
+## 3. Not Tested & Known Limitations
+1. **Not Production-Ready:** Designed for single-node academic demonstration; uses an in-memory per-process rate limiter (`deque`) rather than distributed Redis.
+2. **Local Filesystem Evidence Storage:** Uploaded evidence images (`data/uploads/`, `25` operational files + unreferenced test/prior artifacts) reside on local disk rather than S3/GCS cloud storage.
+3. **Hybrid Chatbot Vector Retrieval:** Uses `local_mongodb_hybrid` scoring over MongoDB text + chunk documents (`atlas_vector_search: false`).
+4. **Outbound SMTP Delivery (`NOT TESTED` live post-migration):** Gmail SMTP TLS configuration (`smtp.gmail.com:587`, 16-char App Password) is verified healthy via `/api/v1/system/health`, while live external inbox delivery was intentionally withheld during post-migration regression testing.
+5. **Docker Compose Runtime (`NOT TESTED`):** Multi-container startup (`docker compose up --build`) was not executed in this native Windows session.
+6. **Behavioral Analytics WAN Latency & Calibrated Probabilities:** `/api/v1/analytics/behavioral` takes `~5s` over Atlas WAN due to sequential cohort queries; calibrated fraud probabilities remain withheld (`False`).

@@ -229,21 +229,53 @@ class PolicyCreate(BaseModel):
     category_rules: list[CategoryRule] = Field(default_factory=list)
 
 
+SimulationScenarioType = Literal[
+    "normal_customer",
+    "repeated_refund_claims",
+    "empty_box_allegation",
+    "product_swapping_indicators",
+    "multiple_account_activity",
+    "suspicious_device_relationships",
+    "high_return_frequency",
+]
+
+
 class SimulationRequest(BaseModel):
-    scenario_type: Literal[
-        "normal_customer",
-        "repeated_refund_claims",
-        "empty_box_allegation",
-        "product_swapping_indicators",
-        "multiple_account_activity",
-        "suspicious_device_relationships",
-        "high_return_frequency",
-    ]
-    customer_name: str = Field(default="Synthetic Test Subject", max_length=100)
-    product_sku: str | None = None
-    refund_amount_inr: float | None = Field(default=None, gt=0)
+    scenario_type: SimulationScenarioType
+    customer_name: str = Field(default="Synthetic Test Subject", min_length=2, max_length=100)
+    product_sku: str | None = Field(default=None, max_length=40)
+    refund_amount_inr: float | None = Field(default=None, gt=0, le=10_000_000)
+    include_evidence: bool = True
+    claims_90d_override: int | None = Field(default=None, ge=0, le=100)
+    flagged_links_override: int | None = Field(default=None, ge=0, le=50)
     persist_claim: bool = False
-    custom_notes: str | None = None
+    custom_notes: str | None = Field(default=None, max_length=1000)
+
+
+class SimulationCreateRequest(BaseModel):
+    name: str = Field(min_length=3, max_length=120)
+    description: str = Field(min_length=4, max_length=1000)
+    scenario_type: SimulationScenarioType
+    customer_name: str = Field(default="Synthetic Test Subject", min_length=2, max_length=100)
+    product_sku: str | None = Field(default=None, max_length=40)
+    refund_amount_inr: float | None = Field(default=None, gt=0, le=10_000_000)
+    include_evidence: bool = True
+    claims_90d_override: int | None = Field(default=None, ge=0, le=100)
+    flagged_links_override: int | None = Field(default=None, ge=0, le=50)
+    custom_notes: str | None = Field(default=None, max_length=1000)
+
+
+class SimulationUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=3, max_length=120)
+    description: str | None = Field(default=None, min_length=4, max_length=1000)
+    scenario_type: SimulationScenarioType | None = None
+    customer_name: str | None = Field(default=None, min_length=2, max_length=100)
+    product_sku: str | None = Field(default=None, max_length=40)
+    refund_amount_inr: float | None = Field(default=None, gt=0, le=10_000_000)
+    include_evidence: bool | None = None
+    claims_90d_override: int | None = Field(default=None, ge=0, le=100)
+    flagged_links_override: int | None = Field(default=None, ge=0, le=50)
+    custom_notes: str | None = Field(default=None, max_length=1000)
 
 
 class EvidenceNoteUpdate(BaseModel):
