@@ -316,8 +316,11 @@ def _run_ocr_pipeline(file_path: Path, cv_img: np.ndarray | None, evidence_categ
         best_text, best_conf, best_words = _run_tesseract_candidate(preprocessed)
         best_rot = 0
 
-        # If initial 0-degree pass extracted very little text, check 90/270/180 rotations (handles rotated receipts/labels)
-        if _alnum_count(best_text) < 8:
+        # Check 90/270/180 cardinal orientations whenever initial 0-degree OCR is sparse or low-confidence
+        # (prevents sideways garbage characters from skipping cardinal orientation checks).
+        best_alnum = _alnum_count(best_text)
+        best_quality = best_conf * min(40, best_alnum)
+        if best_alnum < 24 or best_conf < 65.0:
             for deg, rot_code in (
                 (90, cv2.ROTATE_90_CLOCKWISE),
                 (270, cv2.ROTATE_90_COUNTERCLOCKWISE),
@@ -325,10 +328,15 @@ def _run_ocr_pipeline(file_path: Path, cv_img: np.ndarray | None, evidence_categ
             ):
                 rotated = cv2.rotate(preprocessed, rot_code)
                 cand_text, cand_conf, cand_words = _run_tesseract_candidate(rotated)
-                if _alnum_count(cand_text) > _alnum_count(best_text) + 3 or (
-                    _alnum_count(cand_text) >= 6 and cand_conf > best_conf + 10
+                cand_alnum = _alnum_count(cand_text)
+                cand_quality = cand_conf * min(40, cand_alnum)
+                if cand_alnum >= 6 and (
+                    best_alnum < 6
+                    or (cand_quality > best_quality * 1.15 and cand_conf >= 30.0)
+                    or (cand_alnum >= best_alnum and cand_conf > best_conf + 15.0)
                 ):
                     best_text, best_conf, best_words = cand_text, cand_conf, cand_words
+                    best_alnum, best_quality = cand_alnum, cand_quality
                     best_rot = deg
 
         # If text is still sparse or low-confidence, test bounded non-cardinal deskew angles (e.g. tilted smartphone photos)
@@ -337,10 +345,11 @@ def _run_ocr_pipeline(file_path: Path, cv_img: np.ndarray | None, evidence_categ
             for skew_deg in (-45, 45, -30, 30, -15, 15):
                 deskewed = _rotate_bound_white(preprocessed, float(skew_deg))
                 cand_text, cand_conf, cand_words = _run_tesseract_candidate(deskewed)
-                cand_quality = cand_conf * min(40, _alnum_count(cand_text))
-                if _alnum_count(cand_text) >= 6 and (
+                cand_alnum = _alnum_count(cand_text)
+                cand_quality = cand_conf * min(40, cand_alnum)
+                if cand_alnum >= 6 and (
                     cand_quality > best_quality * 1.15
-                    or _alnum_count(cand_text) > _alnum_count(best_text) + 6
+                    or cand_alnum > _alnum_count(best_text) + 6
                     or cand_conf > best_conf + 15.0
                 ):
                     best_text, best_conf, best_words = cand_text, cand_conf, cand_words

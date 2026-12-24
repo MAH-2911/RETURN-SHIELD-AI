@@ -175,3 +175,23 @@ def test_upload_to_investigation_workflow_with_real_ocr(client, test_db):
     assert "ORD-1111" in ag03_descs or "INR" in ag03_descs
     ag01_ids = {f["finding_id"] for f in execs["AG-01"]["findings"]}
     assert "FND-CA-OCR" in ag01_ids
+
+
+def test_ocr_cardinal_and_upright_orientations_regression(tmp_path: Path):
+    lines = ["TAX INVOICE", "ORDER ID: ORD-8842", "TOTAL: INR 7500"]
+
+    # Upright (0 deg) should preserve 0 correction
+    up_path = tmp_path / "upright.png"
+    _make_text_image(lines, rotate_deg=0).save(up_path)
+    up_res = analyze_image_evidence(up_path, enable_ocr=True)
+    assert up_res["ocr_metadata"]["ocr_rotation_corrected_deg"] == 0
+    assert "ORD-8842" in up_res["ocr_text"].upper()
+
+    # 90, 180, 270 deg Pillow CCW rotations correspond to 90 CW, 180, 270 CW OpenCV corrections
+    for deg in (90, 180, 270):
+        rot_path = tmp_path / f"rot_{deg}.png"
+        _make_text_image(lines, rotate_deg=deg, blur_radius=0.8).save(rot_path)
+        res = analyze_image_evidence(rot_path, enable_ocr=True)
+        assert res["ocr_available"] is True
+        assert res["ocr_metadata"]["ocr_rotation_corrected_deg"] == deg
+        assert "ORD-8842" in res["ocr_text"].upper() or res["ocr_metadata"]["ocr_word_count"] >= 4
