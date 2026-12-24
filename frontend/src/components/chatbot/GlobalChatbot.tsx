@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createChatbotConversation,
@@ -18,10 +19,12 @@ import type { ChatMessageItem } from '@/types/api'
 
 export function GlobalChatbot() {
   const { user } = useAuth()
+  const location = useLocation()
   const queryClient = useQueryClient()
 
   const [isOpen, setIsOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [bottomOffsetPx, setBottomOffsetPx] = useState(20)
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessageItem[]>([])
   const [streamingText, setStreamingText] = useState('')
@@ -36,6 +39,56 @@ export function GlobalChatbot() {
     isOpenRef.current = isOpen
     if (isOpen) setUnreadCount(0)
   }, [isOpen])
+
+  // Dynamically keep the floating launcher above bottom-right pagination/footer controls
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return
+    let rafId = 0
+    const computeSafeBottomOffset = () => {
+      cancelAnimationFrame(rafId)
+      rafId = window.requestAnimationFrame(() => {
+        const vw = window.innerWidth
+        const vh = window.innerHeight
+        const launcherLeft = vw - (vw < 640 ? 78 : 196)
+        const launcherRight = vw - 12
+        const defaultTop = vh - 74
+        const defaultBottom = vh - 16
+        let requiredLift = 20
+
+        const candidates = document.querySelectorAll(
+          'main footer, [data-testid="claims-pagination-controls"], [data-chatbot-avoid="true"]'
+        )
+        candidates.forEach((el) => {
+          const rect = el.getBoundingClientRect()
+          if (rect.width <= 0 || rect.height <= 0) return
+          const horizOverlap = rect.right >= launcherLeft && rect.left <= launcherRight
+          const vertOverlap = rect.bottom >= defaultTop - 8 && rect.top <= defaultBottom + 8
+          if (horizOverlap && vertOverlap) {
+            const liftAbove = Math.ceil(vh - rect.top + 14)
+            if (liftAbove > requiredLift && liftAbove <= Math.max(96, vh - 140)) {
+              requiredLift = liftAbove
+            }
+          }
+        })
+        setBottomOffsetPx(requiredLift)
+      })
+    }
+
+    computeSafeBottomOffset()
+    window.addEventListener('resize', computeSafeBottomOffset)
+    window.addEventListener('scroll', computeSafeBottomOffset, { passive: true })
+    const observer = new MutationObserver(computeSafeBottomOffset)
+    const mainEl = document.querySelector('main')
+    if (mainEl) {
+      observer.observe(mainEl, { childList: true, subtree: true })
+    }
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', computeSafeBottomOffset)
+      window.removeEventListener('scroll', computeSafeBottomOffset)
+      observer.disconnect()
+    }
+  }, [user, location.pathname, isOpen])
 
   // Reset conversation UI state cleanly when authenticated user changes
   useEffect(() => {
@@ -233,6 +286,7 @@ export function GlobalChatbot() {
       <ChatbotPanel
         isOpen={isOpen}
         userRole={user.role === 'admin' ? 'Admin' : user.role}
+        bottomOffsetPx={bottomOffsetPx}
         health={health}
         conversations={convListData?.items || []}
         activeConversationId={activeConversationId}
@@ -261,6 +315,7 @@ export function GlobalChatbot() {
         isOpen={isOpen}
         unreadCount={unreadCount}
         isGenerating={isGenerating}
+        bottomOffsetPx={bottomOffsetPx}
         onToggle={() => setIsOpen((o) => !o)}
       />
     </>

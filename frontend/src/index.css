@@ -3,8 +3,119 @@
 @tailwind utilities;
 
 @layer base {
+  :root,
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --rs-bg: 8 15 25;
+    --rs-on-bg: 241 245 249;
+    --rs-surface: 17 28 42;
+    --rs-on-surface: 241 245 249;
+    --rs-surface-secondary: 11 20 32;
+    --rs-on-surface-secondary: 226 232 240;
+    --rs-surface-hover: 22 35 52;
+    --rs-sidebar: 11 20 32;
+    --rs-on-sidebar: 241 245 249;
+    --rs-sidebar-muted: 22 35 52;
+    --rs-on-sidebar-muted: 148 163 184;
+    --rs-sidebar-border: 38 52 72;
+    --rs-primary: 139 124 246;
+    --rs-on-primary: 255 255 255;
+    --rs-primary-hover: 124 106 239;
+    --rs-primary-container: 30 41 72;
+    --rs-on-primary-container: 196 181 253;
+    --rs-accent-cyan: 20 184 166;
+    --rs-accent-blue: 59 130 246;
+    --rs-text-primary: 241 245 249;
+    --rs-text-secondary: 148 163 184;
+    --rs-text-muted: 148 163 184;
+    --rs-border: 38 52 72;
+    --rs-border-strong: 56 75 102;
+    --rs-risk-low: 34 197 94;
+    --rs-on-risk-low: 255 255 255;
+    --rs-risk-low-bg: 20 50 38;
+    --rs-risk-low-text: 134 239 172;
+    --rs-risk-medium: 245 158 11;
+    --rs-on-risk-medium: 15 23 42;
+    --rs-risk-medium-bg: 66 44 16;
+    --rs-risk-medium-text: 253 224 71;
+    --rs-risk-high: 249 115 22;
+    --rs-on-risk-high: 15 23 42;
+    --rs-risk-high-bg: 67 32 18;
+    --rs-risk-high-text: 253 186 116;
+    --rs-risk-critical: 239 68 68;
+    --rs-on-risk-critical: 255 255 255;
+    --rs-risk-critical-bg: 69 24 34;
+    --rs-risk-critical-text: 252 165 165;
+    --rs-scrollbar-thumb: #2d3f57;
+    --rs-scrollbar-thumb-hover: #3f5776;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+    --rs-bg: 245 247 251;
+    --rs-on-bg: 23 32 51;
+    --rs-surface: 255 255 255;
+    --rs-on-surface: 23 32 51;
+    --rs-surface-secondary: 248 250 252;
+    --rs-on-surface-secondary: 23 32 51;
+    --rs-surface-hover: 241 245 249;
+    --rs-sidebar: 255 255 255;
+    --rs-on-sidebar: 23 32 51;
+    --rs-sidebar-muted: 241 245 249;
+    --rs-on-sidebar-muted: 100 116 139;
+    --rs-sidebar-border: 226 232 240;
+    --rs-primary: 99 102 241;
+    --rs-on-primary: 255 255 255;
+    --rs-primary-hover: 79 70 229;
+    --rs-primary-container: 238 242 255;
+    --rs-on-primary-container: 67 56 202;
+    --rs-accent-cyan: 13 148 136;
+    --rs-accent-blue: 59 130 246;
+    --rs-text-primary: 23 32 51;
+    --rs-text-secondary: 100 116 139;
+    --rs-text-muted: 100 116 139;
+    --rs-border: 226 232 240;
+    --rs-border-strong: 203 213 225;
+    --rs-risk-low: 22 163 74;
+    --rs-on-risk-low: 255 255 255;
+    --rs-risk-low-bg: 236 253 245;
+    --rs-risk-low-text: 21 128 61;
+    --rs-risk-medium: 217 119 6;
+    --rs-on-risk-medium: 255 255 255;
+    --rs-risk-medium-bg: 255 251 235;
+    --rs-risk-medium-text: 180 83 9;
+    --rs-risk-high: 234 88 12;
+    --rs-on-risk-high: 255 255 255;
+    --rs-risk-high-bg: 255 247 237;
+    --rs-risk-high-text: 194 65 12;
+    --rs-risk-critical: 220 38 38;
+    --rs-on-risk-critical: 255 255 255;
+    --rs-risk-critical-bg: 254 242 242;
+    --rs-risk-critical-text: 185 28 28;
+    --rs-scrollbar-thumb: #cbd5e1;
+    --rs-scrollbar-thumb-hover: #94a3b8;
+  }
+
   body {
-    @apply bg-background text-text-primary font-body text-body-md;
+    @apply bg-background text-text-primary font-body text-body-md transition-colors duration-150 antialiased;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select,
+  textarea {
+    background-color: rgb(var(--rs-surface));
+    color: rgb(var(--rs-text-primary));
+    border-color: rgb(var(--rs-border-strong));
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range'])::placeholder,
+  textarea::placeholder {
+    color: rgb(var(--rs-text-secondary));
+  }
+
+  select option {
+    background-color: rgb(var(--rs-surface));
+    color: rgb(var(--rs-text-primary));
   }
 }
 
@@ -14,7 +125,7 @@
 
 .sidebar-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #323d4d transparent;
+  scrollbar-color: var(--rs-scrollbar-thumb) transparent;
   overscroll-behavior: contain;
 }
 
@@ -27,12 +138,12 @@
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background-color: #323d4d;
+  background-color: var(--rs-scrollbar-thumb);
   border-radius: 9999px;
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #465468;
+  background-color: var(--rs-scrollbar-thumb-hover);
 }
 
 @media print {

@@ -23,7 +23,15 @@ SUPPORTED_IMAGE_FORMATS: dict[str, str] = {
 }
 
 
-def validate_and_inspect_image_bytes(raw: bytes, max_upload_mb: int = 10) -> tuple[str, str, int, int]:
+def validate_and_inspect_image_bytes(
+    raw: bytes,
+    max_upload_mb: int = 10,
+    *,
+    allowed_formats: set[str] | None = None,
+    min_dimension: int = 8,
+    max_dimension: int = 10000,
+    max_pixels: int = 40_000_000,
+) -> tuple[str, str, int, int]:
     """
     Validate raw uploaded bytes by inspecting actual binary image structure via Pillow
     rather than trusting filename extensions or client-supplied Content-Type headers.
@@ -35,27 +43,37 @@ def validate_and_inspect_image_bytes(raw: bytes, max_upload_mb: int = 10) -> tup
     if len(raw) > max_bytes:
         raise OverflowError(f"File exceeds maximum size of {max_upload_mb} MB.")
 
+    permitted = allowed_formats or set(SUPPORTED_IMAGE_FORMATS.keys())
+
     try:
         with Image.open(io.BytesIO(raw)) as probe:
             fmt = (probe.format or "").upper()
             probe.verify()
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         raise ValueError(f"Uploaded file is not a valid or readable image ({type(exc).__name__}).") from exc
 
-    if fmt not in SUPPORTED_IMAGE_FORMATS:
+    if fmt not in SUPPORTED_IMAGE_FORMATS or fmt not in permitted:
+        allowed_label = ", ".join(sorted(permitted))
         raise ValueError(
-            f"Unsupported actual image format '{fmt or 'unknown'}'. Allowed: PNG, JPEG, WEBP, BMP."
+            f"Unsupported actual image format '{fmt or 'unknown'}'. Allowed: {allowed_label}."
         )
 
     try:
         with Image.open(io.BytesIO(raw)) as full_img:
-            full_img.load()
             width, height = full_img.size
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+            if width < min_dimension or height < min_dimension:
+                raise ValueError(
+                    f"Image dimensions ({width}x{height}) are too small (minimum {min_dimension}x{min_dimension})."
+                )
+            if width > max_dimension or height > max_dimension or (width * height) > max_pixels:
+                raise OverflowError(
+                    f"Image dimensions ({width}x{height}) exceed safety limit ({max_dimension}px max side / {max_pixels:,} pixels)."
+                )
+            full_img.load()
+    except (OverflowError, ValueError):
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError(f"Uploaded image appears corrupted or truncated ({type(exc).__name__}).") from exc
-
-    if width <= 0 or height <= 0:
-        raise ValueError("Uploaded image has invalid zero dimensions.")
 
     return fmt, SUPPORTED_IMAGE_FORMATS[fmt], int(width), int(height)
 

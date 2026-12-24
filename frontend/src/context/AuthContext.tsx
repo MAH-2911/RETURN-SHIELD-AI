@@ -5,7 +5,7 @@ import type { TokenResponse, UserPublic } from '@/types/api'
 interface AuthContextValue {
   user: UserPublic | null
   isLoading: boolean
-  login: (email: string, password: string) => Promise<UserPublic>
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<UserPublic>
   logout: () => Promise<void>
 }
 
@@ -39,12 +39,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('rs:auth-revoked', onRevoked)
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, rememberMe = true) => {
     const res = await apiFetch<TokenResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     })
-    setStoredToken(res.access_token)
+    setStoredToken(res.access_token, rememberMe)
     setUser(res.user)
     return res.user
   }, [])

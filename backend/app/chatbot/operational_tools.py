@@ -137,7 +137,7 @@ def gather_authorized_live_context(
     # 2. Assigned claims list ("my assigned claim", "my claims", "awaiting", "queue")
     wants_claim_list = any(
         kw in q_lower
-        for kw in ("my assigned", "assigned claim", "my claim", "awaiting feedback", "pending claim", "open claim", "ready for review", "queue", "claims status")
+        for kw in ("my assigned", "assigned claim", "my claim", "awaiting feedback", "pending claim", "open claim", "ready for review", "queue", "claims status", "imported claim", "recent claim")
     )
     if wants_claim_list:
         if role == "Delivery Agent":

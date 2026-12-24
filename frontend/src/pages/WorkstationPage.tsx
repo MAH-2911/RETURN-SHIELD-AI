@@ -428,9 +428,9 @@ export function WorkstationPage() {
                     to={`/workstation/${pc.claim_id}`}
                     className="p-gutter-sm rounded-sm bg-surface-secondary border border-border hover:bg-surface-hover block"
                   >
-                    <div className="flex justify-between font-mono text-mono-sm">
-                      <span className="text-primary">{pc.claim_id}</span>
-                      <span className="text-text-primary">{pc.status}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-mono-sm">
+                      <span className="text-primary shrink-0">{pc.claim_id}</span>
+                      <span className="text-text-primary text-[11px] truncate max-w-full">{pc.status}</span>
                     </div>
                     <p className="text-text-secondary mt-0.5">
                       {pc.order_id} · {formatINR(pc.refund_amount_inr)}
@@ -443,22 +443,52 @@ export function WorkstationPage() {
 
           <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-sm">
             <header className="flex items-center justify-between">
-              <h2 className="font-title text-title-sm text-text-primary">Submitted Photo</h2>
+              <h2 className="font-title text-title-sm text-text-primary">
+                Attached Evidence ({evidence.length})
+              </h2>
               <Link to={`/evidence-inspector?claim=${claim.claim_id}`} className="text-label-md font-label text-primary hover:underline">
                 Compare
               </Link>
             </header>
             {evidence.length > 0 ? (
-              <>
-                <AuthImage
-                  path={`/evidence/file/${evidence[0].evidence_id}`}
-                  alt={`Submitted evidence for ${claim.claim_id}`}
-                  className="w-full h-36 object-cover rounded-sm border border-border bg-surface-secondary"
-                />
-                <p className="font-body text-body-sm text-text-secondary">
-                  pHash similarity: {evidence[0].analysis?.phash_similarity_pct ?? 'N/A'}% vs catalog reference. Supporting signal only.
-                </p>
-              </>
+              <div className="flex flex-col gap-gutter-sm">
+                {evidence.map((ev) => {
+                  const isCustomer =
+                    ev.evidence_category === 'customer_submitted_evidence' ||
+                    ev.evidence_source === 'customer_submitted_bulk_import'
+                  const isDelivery =
+                    ev.uploaded_by_role === 'Delivery Agent' ||
+                    ev.evidence_category === 'delivery_inspection_evidence'
+                  const badgeLabel = isCustomer
+                    ? 'Customer Submitted'
+                    : isDelivery
+                      ? 'Delivery Inspection'
+                      : 'Analyst Upload'
+                  return (
+                    <div key={ev.evidence_id} className="p-2 rounded-sm border border-border bg-surface-secondary flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="px-1.5 py-0.5 rounded-xs bg-primary-container text-on-primary-container font-medium">
+                          {badgeLabel}
+                        </span>
+                        <span className="font-mono text-text-secondary truncate">{ev.original_filename || ev.filename}</span>
+                      </div>
+                      <Link to={`/evidence-inspector?claim=${claim.claim_id}&evidence=${ev.evidence_id}`}>
+                        <AuthImage
+                          path={`/evidence/file/${ev.evidence_id}`}
+                          alt={`Evidence ${ev.filename} for ${claim.claim_id}`}
+                          className="w-full h-32 object-cover rounded-xs border border-border bg-surface"
+                        />
+                      </Link>
+                      {ev.evidence_description && (
+                        <p className="text-[11px] text-text-primary">{ev.evidence_description}</p>
+                      )}
+                      <p className="font-body text-[11px] text-text-secondary">
+                        pHash similarity: {ev.analysis?.phash_similarity_pct ?? 'N/A'}% vs catalog reference. Supporting signal only.
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
             ) : (
               <p className="font-body text-body-sm text-text-secondary">
                 No photo uploaded yet. Upload in Evidence Inspector to include visual analysis.

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { FlaskConical, Play } from 'lucide-react'
 import { apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel, RiskBadge } from '@/components/RiskBadge'
+import { useAuth } from '@/context/AuthContext'
 import { formatINR } from '@/utils/format'
 import type { RiskAssessment } from '@/types/api'
 
@@ -31,6 +32,8 @@ interface SimulationResult {
 }
 
 export function SimulationLabPage() {
+  const { user } = useAuth()
+  const isAnalyst = user?.role === 'Fraud Analyst' || user?.role === 'Senior Fraud Analyst'
   const [selectedScenario, setSelectedScenario] = useState('product_swapping_indicators')
   const [customerName, setCustomerName] = useState('Synthetic Test Subject')
   const [persistClaim, setPersistClaim] = useState(false)
@@ -110,15 +113,17 @@ export function SimulationLabPage() {
             />
           </label>
 
-          <label className="inline-flex items-center gap-gutter-sm text-body-sm text-text-primary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={persistClaim}
-              onChange={(e) => setPersistClaim(e.target.checked)}
-              className="rounded-xs border-border text-primary focus:ring-primary"
-            />
-            <span>Persist generated synthetic claim into MongoDB &amp; run all 7 agents</span>
-          </label>
+          {isAnalyst && (
+            <label className="inline-flex items-center gap-gutter-sm text-body-sm text-text-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={persistClaim}
+                onChange={(e) => setPersistClaim(e.target.checked)}
+                className="rounded-xs border-border text-primary focus:ring-primary"
+              />
+              <span>Persist generated synthetic claim into MongoDB &amp; run all 7 agents</span>
+            </label>
+          )}
 
           <button
             type="button"

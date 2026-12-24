@@ -2,11 +2,17 @@ from datetime import datetime, timezone
 import random
 import re
 from uuid import uuid4
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from pymongo import ASCENDING, DESCENDING
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
-from app.api.deps import require_admin, require_investigator_or_admin, require_supervisor_or_admin
+from app.api.deps import (
+    require_admin,
+    require_analyst_only,
+    require_investigator_or_admin,
+    require_supervisor_or_admin,
+)
 from app.api.routes.events import publish_workflow_event
 from app.audit.logger import record_audit_event
 from app.core.security import resolve_access_status
@@ -20,6 +26,7 @@ from app.core.workflow import (
     validate_status_transition,
 )
 from app.database.mongodb import get_database, serialize_doc
+from app.schemas.bulk_import import BulkImportConfirmRequest
 from app.schemas.domain import (
     AdminReassignDeliveryAgentRequest,
     AnalystNoteCreate,
@@ -27,6 +34,17 @@ from app.schemas.domain import (
     ReturnClaimCreate,
     ReturnClaimUpdate,
 )
+from app.services.bulk_import_service import (
+    dispatch_bulk_assignment_notifications_bg,
+    execute_bulk_import,
+    generate_bulk_import_template,
+    generate_bulk_zip_template,
+    generate_error_report_xlsx,
+    get_preview_staged_image_path,
+    list_bulk_import_history,
+    preview_bulk_excel_import,
+)
+from app.services.claim_creation_service import create_and_assign_claim_record
 from app.services.email_service import (
     dispatch_assignment_notification,
     dispatch_assignment_notification_bg,
@@ -107,8 +125,24 @@ def list_claims(
             "full_name": u.get("full_name"),
             "eligible": is_delivery_agent_eligible(u),
         }
-        for u in db["users"].find({"role": "Delivery Agent"}, {"user_code": 1, "full_name": 1, "email": 1, "email_verified": 1, "is_active": 1, "access_status": 1})
+        for u in db["users"].find({"role": "Delivery Agent"}, {"user_code": 1, "role": 1, "full_name": 1, "email": 1, "email_verified": 1, "is_active": 1, "access_status": 1})
     }
+    page_cids = [d["claim_id"] for d in docs if "claim_id" in d]
+    ev_counts: dict[str, int] = {}
+    cust_ev_counts: dict[str, int] = {}
+    if page_cids:
+        for ev in db["evidence"].find(
+            {"claim_id": {"$in": page_cids}},
+            {"claim_id": 1, "evidence_category": 1, "evidence_source": 1},
+        ):
+            ecid = str(ev.get("claim_id") or "")
+            ev_counts[ecid] = ev_counts.get(ecid, 0) + 1
+            if (
+                ev.get("evidence_category") == "customer_submitted_evidence"
+                or ev.get("evidence_source") == "customer_submitted_bulk_import"
+            ):
+                cust_ev_counts[ecid] = cust_ev_counts.get(ecid, 0) + 1
+
     enriched = []
     for d in docs:
         s = serialize_doc(d) or {}
@@ -119,6 +153,9 @@ def list_claims(
         else:
             s["delivery_agent_name"] = None
             s["delivery_agent_eligible"] = False
+        cid_key = str(s.get("claim_id") or "")
+        s["evidence_count"] = ev_counts.get(cid_key, 0)
+        s["customer_evidence_count"] = cust_ev_counts.get(cid_key, 0)
         enriched.append(s)
 
     return {
@@ -134,160 +171,155 @@ def list_claims(
 def create_claim(
     payload: ReturnClaimCreate,
     background_tasks: BackgroundTasks,
+    current_user: dict = Depends(require_analyst_only),
+    db: Database = Depends(get_database),
+):
+    return create_and_assign_claim_record(
+        db,
+        customer_id=payload.customer_id,
+        order_id=payload.order_id,
+        product_sku=payload.product_sku,
+        return_reason_category=payload.return_reason_category,
+        return_reason_text=payload.return_reason_text,
+        refund_amount_inr=payload.refund_amount_inr,
+        courier_inbound_weight_grams=payload.courier_inbound_weight_grams,
+        return_request_date=payload.return_request_date,
+        external_request_id=payload.external_request_id,
+        assigned_analyst=payload.assigned_analyst,
+        actor=current_user,
+        claim_id=payload.claim_id,
+        is_synthetic=payload.is_synthetic,
+        creation_source="manual",
+        schedule_background_email=lambda cid, snap: background_tasks.add_task(
+            dispatch_assignment_notification_bg, cid, snap
+        ),
+    )
+
+
+@router.get("/bulk-import/template")
+def download_bulk_import_template(
+    current_user: dict = Depends(require_analyst_only),
+):
+    content = generate_bulk_import_template()
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Return_Shield_AI_Claims_Template.xlsx"'},
+    )
+
+
+@router.get("/bulk-import/zip-template")
+def download_bulk_import_zip_template(
+    current_user: dict = Depends(require_analyst_only),
+):
+    content = generate_bulk_zip_template()
+    return Response(
+        content=content,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="return_claims_import_template.zip"'},
+    )
+
+
+@router.get("/bulk-import/preview/{preview_id}/image/{image_key}")
+def get_bulk_import_preview_image(
+    preview_id: str,
+    image_key: str,
+    current_user: dict = Depends(require_analyst_only),
+    db: Database = Depends(get_database),
+):
+    fpath, mime = get_preview_staged_image_path(
+        db,
+        preview_id=preview_id,
+        image_key=image_key,
+        actor=current_user,
+    )
+    return FileResponse(fpath, media_type=mime, filename=fpath.name)
+
+
+@router.post("/bulk-import/preview")
+async def preview_bulk_claims_upload(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(require_analyst_only),
+    db: Database = Depends(get_database),
+):
+    raw = await file.read()
+    return preview_bulk_excel_import(
+        db,
+        filename=(file.filename or "claims_upload.xlsx"),
+        raw=raw,
+        actor=current_user,
+    )
+
+
+@router.get("/bulk-import/preview/{preview_id}/error-report")
+def download_bulk_import_error_report(
+    preview_id: str,
+    current_user: dict = Depends(require_analyst_only),
+    db: Database = Depends(get_database),
+):
+    content = generate_error_report_xlsx(db, preview_id=preview_id, actor=current_user)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="Bulk_Import_Errors_{preview_id}.xlsx"'},
+    )
+
+
+@router.post("/bulk-import/confirm", status_code=status.HTTP_201_CREATED)
+def confirm_bulk_claims_import(
+    payload: BulkImportConfirmRequest,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(require_analyst_only),
+    db: Database = Depends(get_database),
+):
+    return execute_bulk_import(
+        db,
+        preview_id=payload.preview_id,
+        idempotency_key=payload.idempotency_key,
+        actor=current_user,
+        schedule_batch_emails=lambda imp_id, cids, snap: background_tasks.add_task(
+            dispatch_bulk_assignment_notifications_bg, imp_id, cids, snap
+        ),
+    )
+
+
+@router.get("/bulk-import/history")
+def get_bulk_import_history(
+    limit: int = Query(default=30, ge=1, le=100),
     current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
-    customer = db["customers"].find_one({"customer_id": payload.customer_id})
-    if not customer:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found.")
-    order = db["orders"].find_one({"order_id": payload.order_id})
-    if not order:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
-    product = db["products"].find_one({"sku": order.get("sku")})
+    return {"items": list_bulk_import_history(db, actor=current_user, limit=limit)}
 
-    clm_id = payload.claim_id
-    if not clm_id:
-        clm_id = f"CLM-{random.randint(2100, 9999)}"
-        while db["return_claims"].find_one({"claim_id": clm_id}):
-            clm_id = f"CLM-{random.randint(2100, 9999)}"
 
-    now = datetime.now(timezone.utc)
-    selected_agent = select_random_eligible_delivery_agent(db)
-    assigned_dlv_id = selected_agent["user_code"] if selected_agent else None
-    initial_status = "DELIVERY_AGENT_ASSIGNED" if selected_agent else "NEW"
-
-    doc = {
-        "claim_id": clm_id,
-        "customer_id": payload.customer_id,
-        "order_id": payload.order_id,
-        "product_sku": order.get("sku"),
-        "product_name": (product or {}).get("name", order.get("sku", "Product")),
-        "return_reason_category": payload.return_reason_category,
-        "return_reason_text": payload.return_reason_text,
-        "refund_amount_inr": payload.refund_amount_inr,
-        "courier_inbound_weight_grams": payload.courier_inbound_weight_grams,
-        "status": initial_status,
-        "risk_score": None,
-        "risk_category": None,
-        "confidence": None,
-        "data_completeness": None,
-        "latest_investigation_id": None,
-        "investigation_status": "pending",
-        "forwarded_to_supervisor": False,
-        "forwarded_at": None,
-        "forwarded_by": None,
-        "supervisor_review_status": "pending",
-        "delivery_feedback_status": "pending" if selected_agent else "not_assigned",
-        "delivery_feedback_locked": False,
-        "delivery_feedback_reopened": False,
-        "assigned_analyst": payload.assigned_analyst or current_user["email"],
-        "assigned_delivery_agent_id": assigned_dlv_id,
-        "assignment_status": "assigned" if selected_agent else "delivery_assignment_pending",
-        "assignment_method": "automatic_random" if selected_agent else None,
-        "assigned_at": now if selected_agent else None,
-        "assignment_email_status": "pending" if selected_agent else "recipient_not_assigned",
-        "report_email_status": "pending" if selected_agent else "recipient_not_assigned",
-        "investigation_notes": [],
-        "workflow_history": [
+@router.post("/bulk-import/{import_id}/retry-emails")
+def retry_bulk_import_emails(
+    import_id: str,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(require_admin),
+    db: Database = Depends(get_database),
+):
+    imp = db["claim_imports"].find_one({"import_id": import_id})
+    if not imp:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Import record not found.")
+    claim_ids = list(imp.get("imported_claim_ids") or [])
+    if not claim_ids:
+        return {"queued": 0, "import_id": import_id}
+    pending_or_failed = [
+        c["claim_id"]
+        for c in db["return_claims"].find(
             {
-                "history_id": f"WFL-{uuid4().hex[:8].upper()}",
-                "from_status": "NEW",
-                "to_status": initial_status,
-                "actor_id": current_user["user_code"],
-                "actor_email": current_user["email"],
-                "reason": "Return claim created." + (" Random eligible Delivery Agent assigned." if selected_agent else " No eligible Delivery Agent available."),
-                "changed_at": now.isoformat(),
-            }
-        ],
-        "created_at": now,
-        "updated_at": now,
-        "is_synthetic": payload.is_synthetic,
-    }
-    try:
-        res = db["return_claims"].insert_one(doc)
-    except DuplicateKeyError:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Claim '{clm_id}' already exists.")
-
-    record_audit_event(
-        db,
-        actor_id=current_user["user_code"],
-        actor_email=current_user["email"],
-        event_type="CLAIM_CREATED",
-        record_ref=clm_id,
-        details={"order_id": payload.order_id, "refund_inr": payload.refund_amount_inr},
-        is_synthetic=payload.is_synthetic,
-    )
-
-    if selected_agent:
-        record_assignment_history(
-            db,
-            claim_id=clm_id,
-            previous_agent_id=None,
-            new_agent_id=assigned_dlv_id,
-            method="automatic_random",
-            assigned_by_id=current_user["user_code"],
-            assigned_by_email=current_user["email"],
-            reason="Automatic random eligible Delivery Agent assignment on claim creation.",
-            status_result="assigned",
-        )
-        record_audit_event(
-            db,
-            actor_id=current_user["user_code"],
-            actor_email=current_user["email"],
-            event_type="DELIVERY_AGENT_AUTO_ASSIGNED",
-            record_ref=clm_id,
-            details={
-                "assigned_delivery_agent_id": assigned_dlv_id,
-                "assignment_method": "automatic_random",
+                "claim_id": {"$in": claim_ids},
+                "assigned_delivery_agent_id": {"$ne": None},
+                "assignment_email_status": {"$in": ["pending", "failed"]},
             },
-            is_synthetic=payload.is_synthetic,
+            {"claim_id": 1},
         )
-        # Trigger assignment notification email asynchronously (NO PDF investigation report attached at creation)
-        actor_snap = {"user_code": current_user["user_code"], "email": current_user["email"]}
-        background_tasks.add_task(dispatch_assignment_notification_bg, clm_id, actor_snap)
-    else:
-        record_assignment_history(
-            db,
-            claim_id=clm_id,
-            previous_agent_id=None,
-            new_agent_id=None,
-            method="automatic_random",
-            assigned_by_id=current_user["user_code"],
-            assigned_by_email=current_user["email"],
-            reason="No eligible active verified Delivery Agent account available in MongoDB.",
-            status_result="delivery_assignment_pending",
-        )
-        db["notifications"].insert_one({
-            "notification_id": f"NTF-{uuid4().hex[:6].upper()}",
-            "title": f"Delivery Assignment Pending · {clm_id}",
-            "message": "No active, verified, allowed Delivery Agent exists. Admin action required.",
-            "severity": "high",
-            "claim_id": clm_id,
-            "read": False,
-            "created_at": now,
-        })
-        record_audit_event(
-            db,
-            actor_id=current_user["user_code"],
-            actor_email=current_user["email"],
-            event_type="DELIVERY_AGENT_ASSIGNMENT_FAILED",
-            record_ref=clm_id,
-            details={"reason": "no_eligible_delivery_agent", "assignment_status": "delivery_assignment_pending"},
-            is_synthetic=payload.is_synthetic,
-        )
-
-    publish_workflow_event(
-        "claim_created",
-        clm_id,
-        claim_status=initial_status,
-        assigned_delivery_agent_id=assigned_dlv_id,
-    )
-    created = serialize_doc(db["return_claims"].find_one({"_id": res.inserted_id})) or {}
-    if selected_agent:
-        created["delivery_agent_name"] = selected_agent["full_name"]
-    else:
-        created["assignment_warning"] = "No eligible Delivery Agent available; claim marked delivery_assignment_pending."
-    return created
+    ]
+    actor_snap = {"user_code": current_user["user_code"], "email": current_user["email"]}
+    if pending_or_failed:
+        background_tasks.add_task(dispatch_bulk_assignment_notifications_bg, import_id, pending_or_failed, actor_snap)
+    return {"queued": len(pending_or_failed), "import_id": import_id}
 
 
 @router.get("/{claim_id}")

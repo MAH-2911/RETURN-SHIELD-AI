@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.database import Database
 from app.api.deps import require_investigator_or_admin
 from app.audit.logger import record_audit_event
@@ -31,6 +31,11 @@ def execute_simulation(
     current_user: dict = Depends(require_investigator_or_admin),
     db: Database = Depends(get_database),
 ):
+    if payload.persist_claim and current_user.get("role") not in ("Senior Fraud Analyst", "Fraud Analyst"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Analysts are authorized to create or persist return claims.",
+        )
     res = run_simulation(
         db,
         req=payload,

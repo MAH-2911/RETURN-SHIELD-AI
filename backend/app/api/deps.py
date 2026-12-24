@@ -94,4 +94,5 @@ require_analyst_or_supervisor_or_admin = require_roles(
     "Fraud Analyst",
 )
 require_investigator_or_admin = require_analyst_or_supervisor_or_admin
+require_analyst_only = require_roles("Senior Fraud Analyst", "Fraud Analyst")
 require_delivery_agent_only = require_roles("Delivery Agent")

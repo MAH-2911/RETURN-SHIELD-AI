@@ -7,7 +7,7 @@ import { ErrorBanner, LoadingPanel, RiskBadge } from '@/components/RiskBadge'
 import { useAuth } from '@/context/AuthContext'
 import { invalidateAllWorkflowQueries } from '@/hooks/useRealtimeSync'
 import { formatDateTimeIST, formatINR } from '@/utils/format'
-import type { AgentExecution, EmailDeliveryStatus, EmailDeliverySummary, ReturnClaim, RiskAssessment } from '@/types/api'
+import type { AgentExecution, EmailDeliveryStatus, EmailDeliverySummary, EvidenceRecord, ReturnClaim, RiskAssessment } from '@/types/api'
 
 interface ReportResponse {
   report_id: string
@@ -18,6 +18,7 @@ interface ReportResponse {
   investigation: { investigation_id: string; summary: string; findings: Array<{ classification: string; description: string; source_ref: string }> } | null
   risk_assessment: RiskAssessment | null
   agent_executions: AgentExecution[]
+  evidence?: EvidenceRecord[]
   analyst_decisions: Array<{ decision: string; analyst_name: string; notes: string; decided_at: string }>
   audit_trail: Array<{ sequence: number; event_type: string; actor_email: string; digest_short: string; timestamp_iso: string }>
   email_delivery?: EmailDeliverySummary | null
@@ -395,6 +396,38 @@ export function ReportsPage() {
               ))}
             </div>
           </section>
+
+          {report.evidence && report.evidence.length > 0 && (
+            <section className="flex flex-col gap-gutter-sm">
+              <h3 className="font-title text-title-md text-text-primary">
+                Attached Evidence Inventory ({report.evidence.length})
+              </h3>
+              <div className="divide-y divide-border border border-border rounded-sm text-body-sm">
+                {report.evidence.map((ev) => {
+                  const src =
+                    ev.evidence_category === 'customer_submitted_evidence' ||
+                    ev.evidence_source === 'customer_submitted_bulk_import'
+                      ? 'Customer-Submitted Evidence'
+                      : ev.uploaded_by_role === 'Delivery Agent' ||
+                          ev.evidence_category === 'delivery_inspection_evidence'
+                        ? 'Delivery Agent Inspection Evidence'
+                        : 'Analyst Evidence Upload'
+                  return (
+                    <div key={ev.evidence_id} className="p-gutter-sm flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-text-primary">{ev.evidence_id}</span> ·{' '}
+                        <span className="font-medium text-primary">{src}</span> ·{' '}
+                        <span className="font-mono text-text-secondary">{ev.original_filename || ev.filename}</span>
+                      </div>
+                      <span className="font-mono text-[11px] text-text-secondary">
+                        SHA-256: {ev.sha256.slice(0, 16)}...
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="flex flex-col gap-gutter-sm border-t border-border pt-gutter-lg">
             <h3 className="font-title text-title-md text-text-primary">Audit References</h3>

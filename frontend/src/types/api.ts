@@ -8,6 +8,13 @@ export type UserRole =
 
 export type AccessStatus = 'allowed' | 'denied'
 
+export type ThemeMode = 'dark' | 'light'
+
+export interface UserPreferences {
+  theme: ThemeMode
+  is_default?: boolean
+}
+
 export interface UserPublic {
   id: string
   user_code: string
@@ -21,6 +28,7 @@ export interface UserPublic {
   access_updated_by?: string | null
   last_login?: string | null
   created_at: string
+  preferences?: UserPreferences
 }
 
 export interface TokenResponse {
@@ -85,6 +93,8 @@ export interface ReturnClaim {
   final_decision_justification?: string | null
   final_decision_by_name?: string | null
   final_decision_at?: string | null
+  evidence_count?: number
+  customer_evidence_count?: number
   created_at: string
   updated_at: string
   is_synthetic?: boolean
@@ -149,7 +159,13 @@ export interface EvidenceRecord {
   evidence_id: string
   claim_id: string
   filename: string
+  original_filename?: string
   content_type: string
+  verified_format?: string
+  evidence_category?: string
+  evidence_source?: string
+  evidence_description?: string | null
+  uploaded_by_role?: string
   sha256: string
   file_size_bytes: number
   duplicate_matches?: Array<{
@@ -442,5 +458,93 @@ export interface KnowledgeIngestionJobItem {
   error_message?: string | null
   triggered_by?: string
   started_at: string
+  completed_at?: string | null
+}
+
+export interface BulkImportPreviewRow {
+  row_number: number
+  status: 'valid' | 'invalid' | 'duplicate'
+  existing_claim_id?: string | null
+  customer_name: string
+  customer_email: string
+  order_id: string
+  product_sku: string
+  product_name?: string
+  return_reason_category: string
+  refund_amount_inr?: number | null
+  evidence_filenames?: string[]
+  evidence_description?: string | null
+  evidence_status?: 'none' | 'matched' | 'missing_or_invalid'
+  evidence_items?: Array<{
+    filename: string
+    valid: boolean
+    image_key?: string | null
+    format?: string
+    width?: number
+    height?: number
+    sha256?: string
+    error?: string | null
+  }>
+  missing_fields: string[]
+  errors: string[]
+}
+
+export interface BulkImportPreviewResponse {
+  preview_id: string
+  filename: string
+  is_zip_package?: boolean
+  workbook_name?: string
+  total_rows: number
+  valid_rows: number
+  invalid_rows: number
+  duplicate_rows: number
+  total_evidence_images?: number
+  matched_evidence_images?: number
+  missing_image_references?: number
+  unreferenced_image_files?: string[]
+  invalid_or_corrupted_images?: number
+  invalid_image_details?: Array<{ filename: string; error: string }>
+  duplicate_image_groups?: string[][]
+  can_confirm: boolean
+  error_report_available: boolean
+  rows: BulkImportPreviewRow[]
+  expires_at: string
+}
+
+export interface BulkImportRecord {
+  import_id: string
+  preview_id: string
+  filename: string
+  is_zip_package?: boolean
+  uploaded_by_user_code: string
+  uploaded_by_email: string
+  total_rows: number
+  valid_rows: number
+  invalid_rows: number
+  duplicate_rows: number
+  successful_count: number
+  failed_count: number
+  images_imported_count?: number
+  images_failed_count?: number
+  assignments_completed: number
+  assignments_pending: number
+  email_sent_count?: number
+  email_failed_count?: number
+  status: string
+  imported_claim_ids: string[]
+  created_claim_summaries?: Array<{
+    claim_id: string
+    order_id: string
+    customer_id: string
+    product_sku: string
+    status: string
+    assignment_status: string
+    assigned_delivery_agent_id?: string | null
+    delivery_agent_name?: string | null
+    evidence_count?: number
+    evidence_ids?: string[]
+  }>
+  error_summary?: string[]
+  created_at: string
   completed_at?: string | null
 }

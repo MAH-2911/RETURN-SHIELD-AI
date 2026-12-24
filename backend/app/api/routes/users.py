@@ -3,11 +3,12 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
-from app.api.deps import require_admin, require_strict_admin
+from app.api.deps import get_current_user, require_admin, require_strict_admin
+from app.api.routes.auth import resolve_user_preferences
 from app.audit.logger import record_audit_event
 from app.core.security import hash_password, resolve_access_status
 from app.database.mongodb import get_database, serialize_doc
-from app.schemas.auth import EmployeeEmailUpdate, UserCreate, UserUpdate
+from app.schemas.auth import EmployeeEmailUpdate, UserCreate, UserPreferences, UserPreferencesUpdate, UserUpdate
 from app.services.email_service import create_and_send_email_verification
 
 router = APIRouter(prefix="/users", tags=["User Management"])
@@ -19,6 +20,7 @@ def _format_employee(doc: dict) -> dict:
     s.pop("token_version", None)
     s["access_status"] = resolve_access_status(doc)
     s["email_verified"] = bool(doc.get("email_verified", doc.get("role") != "Delivery Agent"))
+    s["preferences"] = resolve_user_preferences(doc).model_dump()
     return s
 
 
@@ -122,6 +124,33 @@ def list_users(
             "denied": denied_count,
         },
     }
+
+
+@router.get("/me/preferences", response_model=UserPreferences)
+def get_my_preferences(
+    current_user: dict = Depends(get_current_user),
+):
+    return resolve_user_preferences(current_user)
+
+
+@router.patch("/me/preferences")
+def update_my_preferences(
+    payload: UserPreferencesUpdate,
+    current_user: dict = Depends(get_current_user),
+    db: Database = Depends(get_database),
+):
+    now = datetime.now(timezone.utc)
+    db["users"].update_one(
+        {"user_code": current_user["user_code"]},
+        {
+            "$set": {
+                "preferences.theme": payload.theme,
+                "preferences.theme_explicit": True,
+                "preferences.updated_at": now,
+            }
+        },
+    )
+    return {"theme": payload.theme}
 
 
 @router.get("/{user_code}")

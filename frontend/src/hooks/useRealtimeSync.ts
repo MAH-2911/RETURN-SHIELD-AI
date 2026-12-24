@@ -18,6 +18,9 @@ export function invalidateAllWorkflowQueries(queryClient: QueryClient, claimId?:
     ['delivery-assigned-claims'],
     ['notifications'],
     ['audit-logs'],
+    ['bulk-import-history'],
+    ['customers-lookup'],
+    ['orders-lookup'],
   ]
   if (claimId) {
     keys.push(['claim', claimId])

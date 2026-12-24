@@ -144,7 +144,8 @@ def _store_verified_inspection_image(
         "filename": f"{safe_base}{ext_for_fmt}",
         "content_type": canonical_mime,
         "verified_format": fmt,
-        "evidence_category": "product_evidence",
+        "evidence_category": "delivery_inspection_evidence",
+        "evidence_source": "delivery_agent_inspection",
         "storage_path": str(dest_path),
         "sha256": analysis["sha256"],
         "file_size_bytes": analysis["file_size_bytes"],
@@ -344,12 +345,18 @@ async def submit_or_update_delivery_feedback(
         if eid in seen_ev:
             continue
         seen_ev.add(eid)
-        ev = db["evidence"].find_one({"evidence_id": eid, "claim_id": claim_id})
+        ev = db["evidence"].find_one({
+            "evidence_id": eid,
+            "claim_id": claim_id,
+            "uploaded_by_user_code": agent_code,
+            "uploaded_by_role": "Delivery Agent",
+            "evidence_source": {"$ne": "customer_submitted_bulk_import"},
+        })
         if not ev:
             _cleanup_created_evidence(db, created_multipart_docs)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Evidence '{eid}' does not belong to claim '{claim_id}'.",
+                detail=f"Evidence '{eid}' must be an independent Delivery Agent inspection photo belonging to claim '{claim_id}' (customer-submitted evidence cannot substitute).",
             )
         storage_path = ev.get("storage_path")
         if not storage_path or not Path(storage_path).is_file():

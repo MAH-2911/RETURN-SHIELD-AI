@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, MailCheck, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, MailCheck, ShieldAlert } from 'lucide-react'
 import { apiFetch } from '@/api/client'
-import { ErrorBanner, LoadingPanel } from '@/components/RiskBadge'
+import { AuthLayout, ShieldCartLogo, useAuthTheme } from '@/components/auth/AuthBrandVisuals'
+import { AuthButton, AuthCard, AuthInput } from '@/components/auth/AuthPrimitives'
 
 interface VerifyResponse {
   verified: boolean
@@ -12,7 +13,8 @@ interface VerifyResponse {
   message: string
 }
 
-export function VerifyEmailPage() {
+function VerifyEmailContent() {
+  const { isDark } = useAuthTheme()
   const [searchParams] = useSearchParams()
   const urlToken = searchParams.get('token') || ''
   const [manualToken, setManualToken] = useState(urlToken)
@@ -51,87 +53,131 @@ export function VerifyEmailPage() {
   }, [urlToken])
 
   return (
-    <div className="bg-background text-text-primary font-body min-h-screen flex flex-col justify-between">
-      <header className="w-full px-gutter-xl py-gutter-lg border-b border-border bg-surface flex items-center justify-between">
-        <div className="flex items-center gap-gutter-sm">
-          <div className="w-8 h-8 rounded-sm bg-sidebar text-on-sidebar flex items-center justify-center">
-            <ShieldCheck className="w-4 h-4" />
+    <>
+      <div className="flex items-center gap-3">
+        <ShieldCartLogo size="md" />
+        <div>
+          <div className={`text-lg font-bold tracking-tight ${isDark ? 'text-[#F1F5F9]' : 'text-[#0F172A]'}`}>
+            RETURN SHIELD <span className="text-[#8B7CF6]">AI</span>
           </div>
-          <span className="font-title text-title-md text-text-primary">Return Shield AI</span>
+          <div className={`text-[11px] uppercase tracking-wider ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+            Employee Email Verification
+          </div>
         </div>
-        <Link to="/login" className="text-label-md font-label text-primary hover:underline">
-          Back to Sign In
-        </Link>
-      </header>
+      </div>
 
-      <main className="flex-1 flex items-center justify-center px-gutter-lg py-section">
-        <div className="w-full max-w-md bg-surface border border-border rounded p-section flex flex-col gap-gutter-lg">
-          <div className="flex items-center gap-gutter-sm border-b border-border pb-gutter-md">
-            <MailCheck className="w-5 h-5 text-primary" />
-            <h1 className="font-headline text-headline-md text-text-primary">Employee Email Verification</h1>
+      <AuthCard>
+        <div className="flex flex-col items-center text-center gap-2">
+          <div
+            className={`w-11 h-11 rounded-full flex items-center justify-center border ${
+              isDark ? 'bg-[#162334] border-[#263448] text-[#14B8A6]' : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#3B82F6]'
+            }`}
+          >
+            <MailCheck className="w-5 h-5" />
           </div>
+          <h1 className={`text-xl font-bold tracking-tight ${isDark ? 'text-[#F1F5F9]' : 'text-[#0F172A]'}`}>
+            Verify Employee Email
+          </h1>
+          <p className={`text-[13px] ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+            Confirm your corporate email address to activate operational claim dispatch and notifications.
+          </p>
+        </div>
 
-          {status === 'verifying' && <LoadingPanel label="Verifying single-use token..." />}
+        {status === 'verifying' && (
+          <div className={`p-3 rounded-lg border text-center text-[13px] ${isDark ? 'bg-[#0B1420] border-[#263448] text-[#93C5FD]' : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E40AF]'}`}>
+            Verifying single-use token...
+          </div>
+        )}
 
-          {status === 'verified' && result && (
-            <div className="p-gutter-md rounded-sm bg-risk-low-bg border border-border text-risk-low-text flex flex-col gap-gutter-xs text-body-sm">
-              <div className="flex items-center gap-gutter-xs font-medium">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Email Verified Successfully</span>
-              </div>
-              <p>{result.message}</p>
-              <p className="text-text-secondary">
-                Operational assignment notifications and delivery-safe investigation reports can now be dispatched to{' '}
-                <strong className="font-mono">{result.email}</strong>.
-              </p>
-              <Link
-                to="/login"
-                className="mt-gutter-sm inline-flex justify-center px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md font-label"
-              >
-                Continue to Portal
-              </Link>
+        {status === 'verified' && result && (
+          <div
+            className={`p-4 rounded-lg border text-[13px] flex flex-col gap-2 ${
+              isDark
+                ? 'bg-[#052E1E]/60 border-[#22C55E]/40 text-[#86EFAC]'
+                : 'bg-risk-low-bg border-risk-low/40 text-risk-low-text'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Email Verified Successfully</span>
             </div>
-          )}
-
-          {status === 'error' && errMsg && (
-            <div className="flex flex-col gap-gutter-sm">
-              <div className="flex items-center gap-gutter-xs text-risk-critical-text text-body-sm font-medium">
-                <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span>Verification Failed</span>
-              </div>
-              <ErrorBanner message={errMsg} />
-            </div>
-          )}
-
-          {status !== 'verified' && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                runVerification(manualToken)
-              }}
-              className="flex flex-col gap-gutter-md"
+            <p>{result.message}</p>
+            <p className={isDark ? 'text-[#CBD5E1]' : 'text-text-secondary'}>
+              Operational assignment notifications and delivery-safe investigation reports can now be dispatched to{' '}
+              <strong className="font-mono">{result.email}</strong>.
+            </p>
+            <Link
+              to="/login"
+              className="mt-2 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-gradient-to-r from-[#8B7CF6] to-[#3B82F6] hover:opacity-95"
             >
-              <label className="flex flex-col gap-gutter-xs text-body-sm">
-                <span className="font-label text-label-md text-text-primary">Verification Token</span>
-                <input
-                  type="text"
-                  value={manualToken}
-                  onChange={(e) => setManualToken(e.target.value)}
-                  placeholder="Paste verification token from email..."
-                  className="rounded-sm border-border bg-surface text-body-sm font-mono"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={!manualToken.trim() || status === 'verifying'}
-                className="px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md font-label hover:bg-primary-hover disabled:opacity-50"
-              >
-                Verify Email Address
-              </button>
-            </form>
-          )}
+              <span>Continue to Portal</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        )}
+
+        {status === 'error' && errMsg && (
+          <div
+            role="alert"
+            className={`p-3 rounded-lg border text-[13px] flex flex-col gap-1 ${
+              isDark
+                ? 'bg-[#450A0A]/65 border-[#EF4444]/45 text-[#FCA5A5]'
+                : 'bg-risk-critical-bg border-risk-critical/40 text-risk-critical-text'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-semibold">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              <span>Verification Failed</span>
+            </div>
+            <span>{errMsg}</span>
+          </div>
+        )}
+
+        {status !== 'verified' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              runVerification(manualToken)
+            }}
+            className="flex flex-col gap-4"
+          >
+            <AuthInput
+              id="verify-email-token-input"
+              label="Verification Token"
+              icon={<KeyRound className="w-4 h-4" />}
+              type="text"
+              value={manualToken}
+              onChange={(e) => setManualToken(e.target.value)}
+              placeholder="Paste verification token from email..."
+              className="font-mono"
+            />
+            <AuthButton type="submit" disabled={!manualToken.trim() || status === 'verifying'} loading={status === 'verifying'}>
+              <span>Verify Email Address</span>
+              <ArrowRight className="w-4 h-4" />
+            </AuthButton>
+          </form>
+        )}
+
+        <div className={`text-center pt-2 border-t ${isDark ? 'border-[#263448]' : 'border-[#E2E8F0]'}`}>
+          <Link
+            to="/login"
+            className={`inline-flex items-center gap-1.5 text-[13px] font-medium hover:underline ${
+              isDark ? 'text-[#60A5FA] hover:text-[#93C5FD]' : 'text-[#2563EB] hover:text-[#1D4ED8]'
+            }`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Sign In</span>
+          </Link>
         </div>
-      </main>
-    </div>
+      </AuthCard>
+    </>
+  )
+}
+
+export function VerifyEmailPage() {
+  return (
+    <AuthLayout centered>
+      <VerifyEmailContent />
+    </AuthLayout>
   )
 }

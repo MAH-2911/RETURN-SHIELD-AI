@@ -4,6 +4,7 @@ from bson import ObjectId
 from pymongo import MongoClient, ASCENDING, DESCENDING, TEXT
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
+from app.core.claim_identity import migrate_canonical_claim_fingerprints
 from app.core.config import get_settings
 from app.core.workflow import migrate_delivery_feedback_uniqueness
 
@@ -37,6 +38,8 @@ COLLECTIONS = [
     "chatbot_ingestion_jobs",
     "chatbot_feedback",
     "password_reset_otps",
+    "claim_imports",
+    "claim_import_previews",
 ]
 
 
@@ -78,7 +81,7 @@ class MongoManager:
             return True, latency_ms, None
         except PyMongoError as exc:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
-            return False, latency_ms, str(exc)
+            return False, latency_ms, str(exc).split("@")[-1]
 
 
 mongo_manager = MongoManager()
@@ -97,6 +100,10 @@ def ensure_indexes(db: Database) -> None:
         partialFilterExpression={"role": "admin"},
         name="unique_single_admin_role",
     )
+    db["users"].update_many(
+        {"preferences.theme": {"$exists": False}},
+        {"$set": {"preferences": {"theme": "dark", "theme_explicit": False}}},
+    )
 
     db["customers"].create_index([("customer_id", ASCENDING)], unique=True)
     db["customers"].create_index([("email", ASCENDING)])
@@ -112,6 +119,15 @@ def ensure_indexes(db: Database) -> None:
     db["return_claims"].create_index([("claim_id", ASCENDING)], unique=True)
     db["return_claims"].create_index([("customer_id", ASCENDING), ("created_at", DESCENDING)])
     db["return_claims"].create_index([("order_id", ASCENDING)])
+    migrate_canonical_claim_fingerprints(db)
+    db["return_claims"].create_index(
+        [("claim_fingerprint", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"fingerprint_enforced": True},
+        name="unique_canonical_claim_fingerprint",
+    )
+    db["return_claims"].create_index([("content_fingerprint", ASCENDING)])
+    db["claim_duplicate_reports"].create_index([("generated_at", DESCENDING)])
     db["return_claims"].create_index([("status", ASCENDING), ("risk_category", ASCENDING)])
     db["return_claims"].create_index([("assigned_delivery_agent_id", ASCENDING), ("status", ASCENDING)])
     db["return_claims"].create_index([("supervisor_review_status", ASCENDING)])
@@ -231,6 +247,23 @@ def ensure_indexes(db: Database) -> None:
         [("ttl_cleanup_at", ASCENDING)],
         expireAfterSeconds=0,
         name="password_reset_otps_ttl",
+    )
+
+    db["claim_imports"].create_index([("import_id", ASCENDING)], unique=True)
+    db["claim_imports"].create_index([("created_at", DESCENDING)])
+    db["claim_imports"].create_index([("uploaded_by_user_code", ASCENDING), ("created_at", DESCENDING)])
+    db["claim_imports"].create_index(
+        [("idempotency_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        name="unique_claim_import_idempotency",
+    )
+
+    db["claim_import_previews"].create_index([("preview_id", ASCENDING)], unique=True)
+    db["claim_import_previews"].create_index(
+        [("expires_at", ASCENDING)],
+        expireAfterSeconds=0,
+        name="claim_import_previews_ttl",
     )
 
 

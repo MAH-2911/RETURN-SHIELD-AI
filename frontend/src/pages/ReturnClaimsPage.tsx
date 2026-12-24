@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpDown, Download, Plus, Search, UserPlus, X } from 'lucide-react'
+import { ArrowUpDown, Download, FileSpreadsheet, Plus, Search, UserPlus, X } from 'lucide-react'
 import { apiFetch } from '@/api/client'
+import { BulkImportModal } from '@/components/BulkImportModal'
 import { ErrorBanner, LoadingPanel, RiskBadge, StatusBadge } from '@/components/RiskBadge'
 import { useAuth } from '@/context/AuthContext'
 import { invalidateAllWorkflowQueries } from '@/hooks/useRealtimeSync'
@@ -22,6 +23,7 @@ export function ReturnClaimsPage() {
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const isAdmin = user?.role === 'admin' || user?.role === 'System Administrator'
+  const isAnalyst = user?.role === 'Fraud Analyst' || user?.role === 'Senior Fraud Analyst'
 
   const [search, setSearch] = useState(searchParams.get('search') || '')
   const [riskFilter, setRiskFilter] = useState('all')
@@ -31,6 +33,7 @@ export function ReturnClaimsPage() {
   const [page, setPage] = useState(1)
   const [showCreateClaim, setShowCreateClaim] = useState(false)
   const [showCreateCustomerOrder, setShowCreateCustomerOrder] = useState(false)
+  const [showBulkImport, setShowBulkImport] = useState(false)
 
   // New Claim form state
   const [customerId, setCustomerId] = useState('CUST-1048')
@@ -233,22 +236,36 @@ export function ReturnClaimsPage() {
             <Download className="w-4 h-4 text-text-secondary" />
             <span>Export CSV</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setShowCreateCustomerOrder(true)}
-            className="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface border border-border text-text-primary hover:bg-surface-secondary font-label text-label-lg"
-          >
-            <UserPlus className="w-4 h-4 text-primary" />
-            <span>New Customer + Order</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCreateClaim(true)}
-            className="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Claim</span>
-          </button>
+          {isAnalyst && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowCreateCustomerOrder(true)}
+                className="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface border border-border text-text-primary hover:bg-surface-secondary font-label text-label-lg"
+              >
+                <UserPlus className="w-4 h-4 text-primary" />
+                <span>New Customer + Order</span>
+              </button>
+              <button
+                type="button"
+                data-testid="bulk-import-open-btn"
+                onClick={() => setShowBulkImport(true)}
+                className="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-surface border border-border text-text-primary hover:bg-surface-secondary font-label text-label-lg"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-primary" />
+                <span>Bulk Import Excel</span>
+              </button>
+              <button
+                type="button"
+                data-testid="create-claim-open-btn"
+                onClick={() => setShowCreateClaim(true)}
+                className="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Claim</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -363,7 +380,16 @@ export function ReturnClaimsPage() {
                     </td>
                     <td className="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-primary">{clm.customer_id}</td>
                     <td className="px-gutter-md py-gutter-md font-mono text-mono-sm text-text-secondary">{clm.order_id}</td>
-                    <td className="px-gutter-md py-gutter-md text-body-md text-text-primary">{clm.product_name}</td>
+                    <td className="px-gutter-md py-gutter-md text-body-md text-text-primary">
+                      <div>{clm.product_name}</div>
+                      {(clm.evidence_count || 0) > 0 && (
+                        <div className="mt-0.5 text-[11px] font-mono text-primary">
+                          {(clm.customer_evidence_count || 0) > 0
+                            ? `${clm.customer_evidence_count} customer photo(s)`
+                            : `${clm.evidence_count} evidence file(s)`}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-gutter-md py-gutter-md text-body-sm text-text-secondary max-w-[200px] truncate">{clm.return_reason_category}</td>
                     <td className="px-gutter-md py-gutter-md text-body-sm text-text-secondary tabular-nums">
                       {formatDateDDMMMYYYY(clm.created_at)}
@@ -414,11 +440,11 @@ export function ReturnClaimsPage() {
             </table>
           </div>
 
-          <footer className="px-gutter-lg py-gutter-md border-t border-border bg-surface flex items-center justify-between">
+          <footer data-chatbot-avoid="true" className="px-gutter-lg py-gutter-md border-t border-border bg-surface flex flex-wrap items-center justify-between gap-gutter-md">
             <span className="font-body text-body-sm text-text-secondary tabular-nums">
               Page {data?.page || 1} of {data?.total_pages || 1} · {data?.total || 0} total claims
             </span>
-            <div className="flex items-center gap-gutter-xs">
+            <div data-testid="claims-pagination-controls" className="flex items-center gap-gutter-xs">
               <button
                 type="button"
                 disabled={page <= 1}
@@ -632,6 +658,16 @@ export function ReturnClaimsPage() {
           </form>
         </div>
       )}
+
+      <BulkImportModal
+        open={showBulkImport}
+        onClose={() => setShowBulkImport(false)}
+        onImportSuccess={(rec) => {
+          setAssignWarning(
+            `Bulk import ${rec.import_id} finished: ${rec.successful_count} claim(s) created (${rec.assignments_completed} Delivery Agent assignments completed, ${rec.assignments_pending} pending).`
+          )
+        }}
+      />
     </>
   )
 }

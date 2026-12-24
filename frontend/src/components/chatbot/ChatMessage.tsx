@@ -11,13 +11,18 @@ interface ChatMessageProps {
   onFeedback: (messageId: string, rating: 'helpful' | 'unhelpful') => void
 }
 
-function renderInlineFormatting(text: string): React.ReactNode[] {
+function renderInlineFormatting(text: string, darkMode: boolean): React.ReactNode[] {
   // Tokenize `inline code` and **bold** safely without dangerouslySetInnerHTML
   const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
   return tokens.map((tok, i) => {
     if (tok.startsWith('`') && tok.endsWith('`') && tok.length >= 2) {
       return (
-        <code key={i} className="px-1 py-0.5 rounded-xs bg-black/10 font-mono text-[11px]">
+        <code
+          key={i}
+          className={`px-1 py-0.5 rounded-xs font-mono text-[11px] ${
+            darkMode ? 'bg-background text-on-sidebar' : 'bg-surface-secondary text-text-primary'
+          }`}
+        >
           {tok.slice(1, -1)}
         </code>
       )
@@ -56,7 +61,7 @@ function SafeMarkdown({ content, darkMode }: { content: string; darkMode: boolea
               if (/^#{1,3}\s+/.test(trimmed)) {
                 return (
                   <div key={lIdx} className="font-semibold text-title-sm mt-1">
-                    {renderInlineFormatting(trimmed.replace(/^#{1,3}\s+/, ''))}
+                    {renderInlineFormatting(trimmed.replace(/^#{1,3}\s+/, ''), darkMode)}
                   </div>
                 )
               }
@@ -64,7 +69,7 @@ function SafeMarkdown({ content, darkMode }: { content: string; darkMode: boolea
                 return (
                   <div key={lIdx} className="flex items-start gap-1.5 pl-1">
                     <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                    <span>{renderInlineFormatting(trimmed.replace(/^[-*]\s+/, ''))}</span>
+                    <span>{renderInlineFormatting(trimmed.replace(/^[-*]\s+/, ''), darkMode)}</span>
                   </div>
                 )
               }
@@ -73,11 +78,11 @@ function SafeMarkdown({ content, darkMode }: { content: string; darkMode: boolea
                 return (
                   <div key={lIdx} className="flex items-start gap-1.5 pl-1">
                     <span className="font-semibold text-primary shrink-0">{match?.[1]}</span>
-                    <span>{renderInlineFormatting(match?.[2] || trimmed)}</span>
+                    <span>{renderInlineFormatting(match?.[2] || trimmed, darkMode)}</span>
                   </div>
                 )
               }
-              return <p key={lIdx}>{renderInlineFormatting(trimmed)}</p>
+              return <p key={lIdx}>{renderInlineFormatting(trimmed, darkMode)}</p>
             })}
           </div>
         )

@@ -1,6 +1,7 @@
 from pathlib import Path
 from functools import lru_cache
 from typing import Any
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,7 +15,10 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     MONGODB_URI: str = "mongodb://localhost:27017"
-    MONGODB_DB_NAME: str = "return_shield_ai"
+    MONGODB_DB_NAME: str = Field(
+        default="return_shield_ai",
+        validation_alias=AliasChoices("MONGODB_DB_NAME", "DATABASE_NAME"),
+    )
     MONGODB_TEST_DB_NAME: str = "return_shield_ai_test"
 
     JWT_SECRET_KEY: str = "dev-return-shield-ai-secret-key-change-in-production-64ch"

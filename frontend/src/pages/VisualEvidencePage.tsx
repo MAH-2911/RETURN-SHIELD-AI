@@ -12,6 +12,7 @@ export function VisualEvidencePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const selectedClaim = searchParams.get('claim') || 'CLM-2085'
+  const selectedEvidenceParam = searchParams.get('evidence') || ''
 
   const [showOverlay, setShowOverlay] = useState(false)
   const [uploadCategory, setUploadCategory] = useState('auto')
@@ -71,8 +72,19 @@ export function VisualEvidencePage() {
     uploadMutation.mutate(file)
   }
 
-  const activeEvidence = data?.items?.[0]
+  const evidenceItems = data?.items || []
+  const activeEvidence =
+    evidenceItems.find((e) => e.evidence_id === selectedEvidenceParam) || evidenceItems[0]
   const sku = data?.product_sku || 'WH-400BLK'
+  const activeSourceLabel = activeEvidence
+    ? activeEvidence.evidence_category === 'customer_submitted_evidence' ||
+      activeEvidence.evidence_source === 'customer_submitted_bulk_import'
+      ? 'Customer-Submitted Evidence'
+      : activeEvidence.uploaded_by_role === 'Delivery Agent' ||
+          activeEvidence.evidence_category === 'delivery_inspection_evidence'
+        ? 'Delivery Agent Inspection'
+        : 'Analyst Evidence Upload'
+    : null
 
   return (
     <>
@@ -142,16 +154,73 @@ export function VisualEvidencePage() {
         <ErrorBanner message={error instanceof Error ? error.message : 'Failed to load evidence'} />
       ) : (
         <>
+          {evidenceItems.length > 0 && (
+            <section className="bg-surface border border-border rounded p-gutter-md flex flex-col gap-gutter-sm">
+              <div className="flex items-center justify-between text-label-md font-label text-text-primary">
+                <span>All Attached Claim Evidence ({evidenceItems.length})</span>
+                <span className="text-[11px] font-normal text-text-secondary">
+                  Select an image to inspect OCR, perceptual hashes, and audit metadata
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-gutter-sm">
+                {evidenceItems.map((ev) => {
+                  const isSel = activeEvidence?.evidence_id === ev.evidence_id
+                  const srcBadge =
+                    ev.evidence_category === 'customer_submitted_evidence' ||
+                    ev.evidence_source === 'customer_submitted_bulk_import'
+                      ? 'Customer Submitted'
+                      : ev.uploaded_by_role === 'Delivery Agent' ||
+                          ev.evidence_category === 'delivery_inspection_evidence'
+                        ? 'Delivery Inspection'
+                        : 'Analyst Upload'
+                  return (
+                    <button
+                      key={ev.evidence_id}
+                      type="button"
+                      onClick={() =>
+                        setSearchParams({ claim: selectedClaim, evidence: ev.evidence_id })
+                      }
+                      className={`p-2 rounded-sm border text-left flex items-center gap-2 transition-colors ${
+                        isSel
+                          ? 'border-primary bg-primary-container/25'
+                          : 'border-border bg-surface-secondary hover:bg-surface-hover'
+                      }`}
+                    >
+                      <AuthImage
+                        path={`/evidence/file/${ev.evidence_id}`}
+                        alt={ev.filename}
+                        className="w-10 h-10 object-cover rounded-xs shrink-0"
+                      />
+                      <div className="text-[11px]">
+                        <div className="font-mono text-text-primary max-w-[140px] truncate">
+                          {ev.original_filename || ev.filename}
+                        </div>
+                        <div className="text-primary font-medium">{srcBadge}</div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
             <article className="bg-surface border border-border rounded p-gutter-lg flex flex-col gap-gutter-md">
               <header className="flex items-center justify-between border-b border-border pb-gutter-sm">
                 <div>
-                  <h2 className="font-title text-title-md text-text-primary">Submitted Evidence Image</h2>
+                  <h2 className="font-title text-title-md text-text-primary">
+                    {activeSourceLabel || 'Submitted Evidence Image'}
+                  </h2>
                   <span className="font-body text-body-sm text-text-secondary">
                     {activeEvidence
-                      ? `${activeEvidence.filename} · ${formatDateTimeIST(activeEvidence.uploaded_at)}`
+                      ? `${activeEvidence.original_filename || activeEvidence.filename} · ${formatDateTimeIST(activeEvidence.uploaded_at)}`
                       : 'No image uploaded yet for this claim'}
                   </span>
+                  {activeEvidence?.evidence_description && (
+                    <div className="text-[12px] text-text-primary mt-0.5">
+                      Description: {activeEvidence.evidence_description}
+                    </div>
+                  )}
                 </div>
                 {activeEvidence && (
                   <span className="px-gutter-sm py-0.5 rounded-xs bg-primary-container text-on-primary-container text-label-sm font-label">

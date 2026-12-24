@@ -13,6 +13,7 @@ from app.schemas.auth import (
     LoginRequest,
     ResetPasswordRequest,
     TokenResponse,
+    UserPreferences,
     UserPublic,
     VerifyEmailRequest,
     VerifyResetOtpRequest,
@@ -25,6 +26,14 @@ from app.services.password_reset_service import (
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+def resolve_user_preferences(doc: dict) -> UserPreferences:
+    prefs = doc.get("preferences") or {}
+    raw_theme = str(prefs.get("theme") or "dark").strip().lower()
+    theme_val = raw_theme if raw_theme in ("dark", "light") else "dark"
+    is_explicit = bool(prefs.get("theme_explicit", False))
+    return UserPreferences(theme=theme_val, is_default=not is_explicit)  # type: ignore[arg-type]
 
 
 def _to_user_public(doc: dict) -> UserPublic:
@@ -42,6 +51,7 @@ def _to_user_public(doc: dict) -> UserPublic:
         access_updated_by=s.get("access_updated_by"),
         last_login=s.get("last_login"),
         created_at=s["created_at"],
+        preferences=resolve_user_preferences(doc),
     )
 
 

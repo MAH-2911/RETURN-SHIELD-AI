@@ -320,6 +320,48 @@ export function AnalystReviewPage() {
             </div>
 
             <div>
+              <h3 className="text-label-md font-label text-text-primary mb-gutter-xs">
+                Customer-Submitted &amp; Analyst Evidence ({dossier.evidence.filter((ev) => ev.uploaded_by_role !== 'Delivery Agent' && ev.evidence_category !== 'delivery_inspection_evidence').length})
+              </h3>
+              {(() => {
+                const customerAndAnalystEvidence = dossier.evidence.filter(
+                  (ev) =>
+                    ev.uploaded_by_role !== 'Delivery Agent' &&
+                    ev.evidence_category !== 'delivery_inspection_evidence'
+                )
+                if (customerAndAnalystEvidence.length === 0) {
+                  return (
+                    <p className="text-body-sm text-text-secondary">
+                      No customer-submitted or analyst evidence images attached to this claim.
+                    </p>
+                  )
+                }
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-xs" data-testid="supervisor-customer-evidence-grid">
+                    {customerAndAnalystEvidence.map((ev) => (
+                      <div key={ev.evidence_id} className="p-1.5 rounded-xs border border-border bg-surface-secondary flex flex-col gap-1">
+                        <AuthImage
+                          path={`/evidence/file/${ev.evidence_id}`}
+                          alt={ev.original_filename || ev.filename}
+                          className="w-full h-20 object-cover rounded-xs"
+                        />
+                        <div className="text-[10px] font-medium text-primary truncate">
+                          {ev.evidence_category === 'customer_submitted_evidence' ||
+                          ev.evidence_source === 'customer_submitted_bulk_import'
+                            ? 'Customer Submitted'
+                            : 'Analyst Upload'}
+                        </div>
+                        <div className="text-[10px] font-mono text-text-secondary truncate">
+                          {ev.original_filename || ev.filename}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+
+            <div>
               <h3 className="text-label-md font-label text-text-primary mb-gutter-xs">Analyst Investigation Notes</h3>
               {(dossier.claim.investigation_notes || []).length === 0 ? (
                 <p className="text-body-sm text-text-secondary">No analyst investigation notes added.</p>
@@ -439,7 +481,7 @@ export function AnalystReviewPage() {
                   type="button"
                   disabled={!dossier.can_finalize_decision || justification.trim().length < 5 || finalDecisionMutation.isPending}
                   onClick={() => finalDecisionMutation.mutate('ACCEPTED')}
-                  className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm bg-risk-low text-white text-label-md font-label hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm bg-risk-low text-on-risk-low text-label-md font-label hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Check className="w-4 h-4" />
                   <span>ACCEPT Return Claim</span>

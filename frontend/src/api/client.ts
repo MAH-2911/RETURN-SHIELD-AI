@@ -6,14 +6,21 @@ export function getApiBase(): string {
 }
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem('rs_access_token')
+  return localStorage.getItem('rs_access_token') || sessionStorage.getItem('rs_access_token')
 }
 
-export function setStoredToken(token: string | null): void {
+export function setStoredToken(token: string | null, rememberMe = true): void {
   if (token) {
-    localStorage.setItem('rs_access_token', token)
+    if (rememberMe) {
+      sessionStorage.removeItem('rs_access_token')
+      localStorage.setItem('rs_access_token', token)
+    } else {
+      localStorage.removeItem('rs_access_token')
+      sessionStorage.setItem('rs_access_token', token)
+    }
   } else {
     localStorage.removeItem('rs_access_token')
+    sessionStorage.removeItem('rs_access_token')
   }
 }
 

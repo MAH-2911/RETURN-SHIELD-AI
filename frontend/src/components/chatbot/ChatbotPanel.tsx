@@ -13,6 +13,7 @@ import { ChatHistory } from '@/components/chatbot/ChatHistory'
 import { ChatInput } from '@/components/chatbot/ChatInput'
 import { ChatMessage } from '@/components/chatbot/ChatMessage'
 import { SuggestedQuestions } from '@/components/chatbot/SuggestedQuestions'
+import { useTheme } from '@/context/ThemeContext'
 import type {
   ChatbotHealthResponse,
   ChatConversationItem,
@@ -22,6 +23,7 @@ import type {
 interface ChatbotPanelProps {
   isOpen: boolean
   userRole: string
+  bottomOffsetPx?: number
   health?: ChatbotHealthResponse
   conversations: ChatConversationItem[]
   activeConversationId: string | null
@@ -46,6 +48,7 @@ interface ChatbotPanelProps {
 export function ChatbotPanel({
   isOpen,
   userRole,
+  bottomOffsetPx = 20,
   health,
   conversations,
   activeConversationId,
@@ -67,7 +70,7 @@ export function ChatbotPanel({
   onFeedback,
 }: ChatbotPanelProps) {
   const [showHistory, setShowHistory] = useState(false)
-  const [darkMode, setDarkMode] = useState(false)
+  const { isDark: darkMode, toggleTheme } = useTheme()
   const endRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -97,12 +100,18 @@ export function ChatbotPanel({
       }
     : null
 
+  const panelBottomPx = bottomOffsetPx + 58
+
   return (
     <section
       data-testid="chatbot-panel"
       aria-label="RETURN SHIELD AI Assistant"
       aria-hidden={!isOpen}
-      className={`no-print fixed z-50 inset-x-2 bottom-20 top-14 sm:inset-auto sm:bottom-20 sm:right-5 sm:w-[430px] sm:h-[600px] sm:max-h-[calc(100vh-104px)] rounded-lg border shadow-xl flex flex-col overflow-hidden transition-all duration-200 origin-bottom-right ${
+      style={{
+        bottom: `${panelBottomPx}px`,
+        maxHeight: `calc(100vh - ${panelBottomPx + 20}px)`,
+      }}
+      className={`no-print fixed z-40 inset-x-2 top-14 sm:inset-auto sm:right-5 sm:w-[430px] sm:h-[580px] rounded-lg border shadow-xl flex flex-col overflow-hidden transition-all duration-200 origin-bottom-right ${
         isOpen
           ? 'opacity-100 scale-100 pointer-events-auto'
           : 'opacity-0 scale-95 pointer-events-none'
@@ -171,9 +180,9 @@ export function ChatbotPanel({
           </button>
           <button
             type="button"
-            onClick={() => setDarkMode((d) => !d)}
-            title={darkMode ? 'Switch to light panel' : 'Switch to dark panel'}
-            aria-label={darkMode ? 'Switch to light panel' : 'Switch to dark panel'}
+            onClick={() => void toggleTheme()}
+            title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             className="p-1.5 rounded-xs text-on-sidebar-muted hover:bg-sidebar-muted hover:text-on-sidebar"
           >
             {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}

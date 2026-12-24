@@ -101,10 +101,13 @@ class ReturnClaimCreate(BaseModel):
     claim_id: str | None = Field(default=None, pattern=r"^CLM-\d{4,6}$")
     customer_id: str
     order_id: str
+    product_sku: str | None = Field(default=None, max_length=64)
     return_reason_category: str = Field(min_length=2, max_length=80)
     return_reason_text: str = Field(min_length=5, max_length=1000)
     refund_amount_inr: float = Field(gt=0)
     courier_inbound_weight_grams: float | None = Field(default=None, ge=0)
+    return_request_date: str | None = Field(default=None, max_length=32)
+    external_request_id: str | None = Field(default=None, max_length=64)
     assigned_analyst: str | None = None
     is_synthetic: bool = False
 

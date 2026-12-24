@@ -61,10 +61,11 @@ def test_mandatory_end_to_end_workflow(client, test_db):
     assert ord_resp.status_code == 201, ord_resp.text
     order_id = ord_resp.json()["order_id"]
 
-    # 4. Return claim submitted -> eligible Delivery Agent automatically assigned
+    # 4. Return claim submitted by Analyst -> eligible Delivery Agent automatically assigned
+    analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     clm_resp = client.post(
         "/api/v1/claims",
-        headers=admin_hdr,
+        headers=analyst_hdr,
         json={
             "customer_id": customer_id,
             "order_id": order_id,
@@ -94,7 +95,6 @@ def test_mandatory_end_to_end_workflow(client, test_db):
     assert ev_resp.status_code == 201, ev_resp.text
 
     # 6-11. Investigation initiated -> all 7 agents execute -> aggregated -> risk & explanation generated
-    analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     inv_resp = client.post(f"/api/v1/investigations/run/{claim_id}", headers=analyst_hdr)
     assert inv_resp.status_code == 200, inv_resp.text
     inv_body = inv_resp.json()

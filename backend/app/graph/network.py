@@ -1,3 +1,4 @@
+import hashlib
 from typing import Any
 import networkx as nx
 from pymongo.database import Database
@@ -20,7 +21,7 @@ def build_fraud_graph(
     flagged_customers = {
         clm["customer_id"]
         for clm in claims
-        if clm.get("status") == "Confirmed Fraud" or (clm.get("risk_score") or 0) >= 80
+        if clm.get("status") in ("Confirmed Fraud", "REJECTED") or (clm.get("risk_score") or 0) >= 75
     }
 
     for c in customers:
@@ -56,14 +57,17 @@ def build_fraud_graph(
                 risk_tag="IP Identifier",
             )
             G.add_edge(cid, ip_node, relation_type="SHARED_IP")
-        if c.get("pin_code"):
-            addr_node = f"ADDR-{c['pin_code']}"
+        norm_addr = " ".join(str(c.get("address_line") or "").strip().lower().split())
+        pin = str(c.get("pin_code") or "").strip()
+        if norm_addr and pin:
+            addr_digest = hashlib.sha1(f"{norm_addr}|{pin}".encode("utf-8")).hexdigest()[:6].upper()
+            addr_node = f"ADDR-{pin}-{addr_digest}"
             G.add_node(
                 addr_node,
-                label=addr_node,
+                label=f"{str(c.get('address_line', ''))[:22]} ({pin})",
                 node_type="address",
-                title=f"PIN {c['pin_code']}",
-                detail=f"{c.get('address_line', '')}, {c.get('city', '')} {c.get('pin_code', '')}",
+                title=f"{c.get('address_line', '')}, {c.get('city', '')} {pin}",
+                detail=f"{c.get('address_line', '')}, {c.get('city', '')} {pin}",
                 risk_tag="Shipping Address",
             )
             G.add_edge(cid, addr_node, relation_type="SHARED_ADDRESS")
@@ -117,32 +121,68 @@ def build_fraud_graph(
     for idx, comp in enumerate(sorted(components, key=len, reverse=True), start=1):
         for n in comp:
             node_to_cluster[n] = idx
-        cust_nodes = [n for n in comp if G.nodes[n].get("node_type") in ("customer", "flagged_customer")]
-        flagged_in_comp = [n for n in comp if G.nodes[n].get("node_type") == "flagged_customer"]
-        shared_devices = [
+        cust_nodes = sorted([n for n in comp if G.nodes[n].get("node_type") in ("customer", "flagged_customer")])
+        flagged_in_comp = sorted([n for n in comp if G.nodes[n].get("node_type") == "flagged_customer"])
+        shared_devices = sorted([
             n for n in comp
             if G.nodes[n].get("node_type") == "device" and G.degree(n) >= 2
-        ]
-        shared_ips = [
+        ])
+        shared_ips = sorted([
             n for n in comp
             if G.nodes[n].get("node_type") == "ip" and G.degree(n) >= 2
-        ]
+        ])
+        shared_addresses = sorted([
+            n for n in comp
+            if G.nodes[n].get("node_type") == "address" and G.degree(n) >= 2
+        ])
         if len(cust_nodes) >= 2 or flagged_in_comp:
+            reasons: list[str] = []
+            if shared_devices:
+                reasons.append(f"{len(shared_devices)} shared device(s)")
+            if shared_ips:
+                reasons.append(f"{len(shared_ips)} shared IP(s)")
+            if shared_addresses:
+                reasons.append(f"{len(shared_addresses)} shared address(es)")
+            if len(cust_nodes) >= 2 and not reasons:
+                reasons.append("cross-account relationship linkage")
+            if flagged_in_comp:
+                reasons.append(f"{len(flagged_in_comp)} flagged account(s)")
+            primary_customer = flagged_in_comp[0] if flagged_in_comp else (cust_nodes[0] if cust_nodes else "")
+            preview_custs = ", ".join(cust_nodes[:3])
+            if len(cust_nodes) > 3:
+                preview_custs = f"{preview_custs} +{len(cust_nodes) - 3}"
             suspicious_clusters.append({
                 "cluster_id": f"Cluster #{idx}",
+                "cluster_num": idx,
+                "cluster_label": preview_custs or f"Cluster #{idx}",
+                "primary_customer_id": primary_customer,
                 "node_count": len(comp),
+                "customer_count": len(cust_nodes),
+                "entity_count": max(0, len(comp) - len(cust_nodes)),
+                "edge_count": G.subgraph(comp).number_of_edges(),
                 "customer_ids": cust_nodes,
                 "flagged_accounts": flagged_in_comp,
                 "shared_devices": shared_devices,
                 "shared_ips": shared_ips,
+                "shared_addresses": shared_addresses,
+                "qualification_reason": "; ".join(reasons) or "Network component under review",
                 "note": "Shared identifiers indicate linkage requiring review, not standalone proof of fraud.",
             })
 
     # Optional focus subgraph
     sub_nodes = set(G.nodes())
-    if focus_customer_id and focus_customer_id in G:
-        cid_cluster = node_to_cluster.get(focus_customer_id)
-        sub_nodes = {n for n, c in node_to_cluster.items() if c == cid_cluster}
+    if focus_customer_id:
+        if focus_customer_id in G:
+            cid_cluster = node_to_cluster.get(focus_customer_id)
+            sub_nodes = {n for n, c in node_to_cluster.items() if c == cid_cluster}
+        elif focus_customer_id.startswith("Cluster #"):
+            try:
+                target_num = int(focus_customer_id.replace("Cluster #", "").strip())
+                matched_nodes = {n for n, c in node_to_cluster.items() if c == target_num}
+                if matched_nodes:
+                    sub_nodes = matched_nodes
+            except ValueError:
+                pass
     elif search_node:
         q = search_node.strip().upper()
         matched = [n for n in G.nodes() if q in n.upper()]
@@ -194,8 +234,10 @@ def build_fraud_graph(
         "edges": edges_out,
         "node_count": len(nodes_out),
         "edge_count": len(edges_out),
+        "total_clusters": len(suspicious_clusters),
+        "total_customers": len(customers),
         "suspicious_clusters": suspicious_clusters,
-        "guardrail_note": "Shared IP addresses, shipping PINs, or devices are relational indicators only and do not independently prove coordinated fraud.",
+        "guardrail_note": "Shared IP addresses, exact shipping addresses, or devices are relational indicators only and do not independently prove coordinated fraud.",
     }
 
 

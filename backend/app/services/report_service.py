@@ -136,6 +136,29 @@ def generate_report_pdf(report: dict[str, Any]) -> bytes:
         ]))
         story.append(ftbl)
 
+    if report.get("evidence"):
+        story.append(Paragraph("Attached Evidence Summary (Customer vs Delivery Agent)", h2_style))
+        for ev in report["evidence"][:12]:
+            src_label = (
+                "Customer-Submitted Evidence"
+                if (
+                    ev.get("evidence_category") == "customer_submitted_evidence"
+                    or ev.get("evidence_source") == "customer_submitted_bulk_import"
+                )
+                else (
+                    "Delivery Agent Inspection Evidence"
+                    if ev.get("uploaded_by_role") == "Delivery Agent"
+                    or ev.get("evidence_category") == "delivery_inspection_evidence"
+                    else "Analyst Evidence Upload"
+                )
+            )
+            story.append(Paragraph(
+                f"<b>{escape(str(ev.get('evidence_id', '')))}</b> [{escape(src_label)}] · "
+                f"{escape(str(ev.get('original_filename') or ev.get('filename') or ''))} · "
+                f"SHA-256 {escape(str(ev.get('sha256') or '')[:16])}...",
+                body_style,
+            ))
+
     if report.get("agent_executions"):
         story.append(Paragraph("Seven Specialist Agent Executions", h2_style))
         for ex in report["agent_executions"]:

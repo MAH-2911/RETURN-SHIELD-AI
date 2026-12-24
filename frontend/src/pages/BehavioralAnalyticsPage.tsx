@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel } from '@/components/RiskBadge'
+import { useTheme } from '@/context/ThemeContext'
 import { formatINR } from '@/utils/format'
 
 interface BehavioralCohortResponse {
@@ -26,6 +27,7 @@ interface BehavioralCohortResponse {
 }
 
 export function BehavioralAnalyticsPage() {
+  const { isDark } = useTheme()
   const { data, isLoading, error } = useQuery({
     queryKey: ['behavioral-analytics'],
     queryFn: () => apiFetch<BehavioralCohortResponse>('/analytics/behavioral'),
@@ -76,12 +78,21 @@ export function BehavioralAnalyticsPage() {
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E1E5EA" vertical={false} />
-              <XAxis dataKey="customer" tick={{ fontSize: 11, fill: '#676F7C' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#676F7C' }} />
-              <Tooltip />
-              <Bar dataKey="returnRatePct" name="Return Rate %" fill="#315F91" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="anomalyScore" name="IF Anomaly Score" fill="#C65B4B" radius={[3, 3, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#263448' : '#E2E8F0'} vertical={false} />
+              <XAxis dataKey="customer" tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} />
+              <YAxis tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: isDark ? '#111C2A' : '#FFFFFF',
+                  borderColor: isDark ? '#263448' : '#E2E8F0',
+                  color: isDark ? '#F1F5F9' : '#172033',
+                  borderRadius: '8px',
+                }}
+                itemStyle={{ color: isDark ? '#F1F5F9' : '#172033' }}
+                labelStyle={{ color: isDark ? '#94A3B8' : '#64748B' }}
+              />
+              <Bar dataKey="returnRatePct" name="Return Rate %" fill={isDark ? '#8B7CF6' : '#6366F1'} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="anomalyScore" name="IF Anomaly Score" fill={isDark ? '#F97316' : '#EA580C'} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

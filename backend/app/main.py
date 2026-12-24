@@ -1,5 +1,6 @@
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+import logging
 import time
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +34,7 @@ from app.database.mongodb import ensure_indexes, mongo_manager
 from app.services.seed_service import ensure_delivery_agents, ensure_initial_admin, seed_database
 
 
+logger = logging.getLogger("return_shield_ai.startup")
 _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 _MAX_RATE_IPS = 2048
 
@@ -66,9 +68,10 @@ async def lifespan(app: FastAPI):
             from app.chatbot.ingestion import sync_default_knowledge_base
             if db["chatbot_knowledge_documents"].count_documents({}) == 0:
                 sync_default_knowledge_base(db)
-    except Exception:
-        # Allow app startup even if DB connection is temporarily unavailable; /system/health reports status
-        pass
+    except Exception as exc:
+        # Allow app startup so /system/health exposes sanitized status; never log raw URI/credentials.
+        sanitized = str(exc).split("@")[-1]
+        logger.error("MongoDB startup check failed (%s): %s", type(exc).__name__, sanitized)
     yield
     mongo_manager.close()
 

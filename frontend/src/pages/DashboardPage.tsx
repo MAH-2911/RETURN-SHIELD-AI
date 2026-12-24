@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, Clock, PackageX, ShieldAlert } from 'lucid
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel, RiskBadge, StatusBadge } from '@/components/RiskBadge'
+import { useTheme } from '@/context/ThemeContext'
 import { formatDateTimeIST, formatINR } from '@/utils/format'
 import type { ReturnClaim } from '@/types/api'
 
@@ -36,6 +37,7 @@ interface DashboardResponse {
 
 export function DashboardPage() {
   const [windowDays, setWindowDays] = useState(30)
+  const { isDark } = useTheme()
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard', windowDays],
@@ -156,12 +158,21 @@ export function DashboardPage() {
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.claims_over_time}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E1E5EA" vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#676F7C' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#676F7C' }} />
-                <Tooltip />
-                <Bar dataKey="total" name="Total Claims" fill="#315F91" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="flagged" name="Flagged (60+)" fill="#C65B4B" radius={[3, 3, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#263448' : '#E2E8F0'} vertical={false} />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: isDark ? '#111C2A' : '#FFFFFF',
+                    borderColor: isDark ? '#263448' : '#E2E8F0',
+                    color: isDark ? '#F1F5F9' : '#172033',
+                    borderRadius: '8px',
+                  }}
+                  itemStyle={{ color: isDark ? '#F1F5F9' : '#172033' }}
+                  labelStyle={{ color: isDark ? '#94A3B8' : '#64748B' }}
+                />
+                <Bar dataKey="total" name="Total Claims" fill={isDark ? '#8B7CF6' : '#6366F1'} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="flagged" name="Flagged (60+)" fill={isDark ? '#F97316' : '#EA580C'} radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -251,7 +262,7 @@ export function DashboardPage() {
 
       {/* Bottom Operational Tables */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg">
-        <article className="lg:col-span-2 bg-surface border border-border rounded overflow-hidden flex flex-col">
+        <article className="lg:col-span-2 min-w-0 bg-surface border border-border rounded overflow-hidden flex flex-col">
           <header className="px-gutter-lg py-gutter-md border-b border-border flex items-center justify-between">
             <h2 className="font-title text-title-md text-text-primary">Recent Suspicious Claims</h2>
             <Link to="/claims" className="text-label-md font-label text-primary hover:underline">

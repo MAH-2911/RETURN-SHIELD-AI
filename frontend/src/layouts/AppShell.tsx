@@ -8,8 +8,6 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
-  Eye,
-  EyeOff,
   FileBarChart2,
   FileText,
   FlaskConical,
@@ -20,6 +18,7 @@ import {
   LogOut,
   Menu,
   Microscope,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   ScanEye,
@@ -28,13 +27,17 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Sun,
   Truck,
   Users,
   X,
 } from 'lucide-react'
 import { apiFetch } from '@/api/client'
+import { ShieldCartLogo } from '@/components/auth/AuthBrandVisuals'
+import { AuthButton, PasswordInput } from '@/components/auth/AuthPrimitives'
 import { isStrongPassword, PasswordStrengthChecklist } from '@/components/PasswordStrengthChecklist'
 import { useAuth } from '@/context/AuthContext'
+import { useTheme } from '@/context/ThemeContext'
 import { useRealtimeSync } from '@/hooks/useRealtimeSync'
 import { formatDateDDMMMYYYY, formatDateTimeIST, getInitials } from '@/utils/format'
 
@@ -119,6 +122,7 @@ const ROUTE_TITLES: Record<string, [string, string]> = {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth()
+  const { isDark, isSaving: themeSaving, themeFeedback, themeError, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -131,7 +135,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [showCurrentPw, setShowCurrentPw] = useState(false)
   const [showNewPw, setShowNewPw] = useState(false)
+  const [showConfirmPw, setShowConfirmPw] = useState(false)
   const [changePwErr, setChangePwErr] = useState<string | null>(null)
   const [changePwBusy, setChangePwBusy] = useState(false)
   const [globalSearch, setGlobalSearch] = useState('')
@@ -298,7 +304,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         {/* Top Navigation Bar */}
         <header className="topbar-no-print h-14 bg-surface border-b border-border px-gutter-xl flex items-center justify-between gap-gutter-lg shrink-0">
           <div className="flex items-center gap-gutter-sm">
@@ -361,6 +367,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="font-body text-body-sm text-text-secondary tabular-nums hidden lg:inline">
               {formatDateDDMMMYYYY(new Date().toISOString())}
             </span>
+
+            {/* Employee-Scoped Global Theme Toggle */}
+            <div className="relative flex items-center gap-gutter-xs">
+              <button
+                type="button"
+                data-testid="global-theme-toggle"
+                onClick={() => void toggleTheme()}
+                disabled={themeSaving}
+                aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                title={isDark ? 'Dark Theme active — Switch to Light Theme' : 'Light Theme active — Switch to Dark Theme'}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-border bg-surface-secondary hover:bg-surface-hover text-text-primary text-label-sm font-label transition-colors disabled:opacity-60"
+              >
+                {isDark ? (
+                  <>
+                    <Moon className="w-3.5 h-3.5 text-primary" />
+                    <span className="hidden sm:inline">Dark</span>
+                  </>
+                ) : (
+                  <>
+                    <Sun className="w-3.5 h-3.5 text-risk-medium" />
+                    <span className="hidden sm:inline">Light</span>
+                  </>
+                )}
+              </button>
+              {(themeFeedback || themeError) && (
+                <div
+                  role="status"
+                  data-testid="theme-feedback-toast"
+                  className={`hidden md:inline-flex items-center px-2 py-0.5 rounded-xs text-[11px] font-label border whitespace-nowrap ${
+                    themeError
+                      ? 'bg-risk-critical-bg border-risk-critical/40 text-risk-critical-text'
+                      : 'bg-risk-low-bg border-risk-low/40 text-risk-low-text'
+                  }`}
+                >
+                  {themeError || themeFeedback}
+                </div>
+              )}
+            </div>
 
             {/* Notifications */}
             <div className="relative">
@@ -471,7 +515,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-page-margin flex flex-col gap-gutter-xl max-w-[1440px] w-full">
+        <main className="flex-1 p-page-margin pb-24 sm:pb-28 flex flex-col gap-gutter-xl max-w-[1440px] w-full">
           {children}
         </main>
       </div>
@@ -481,7 +525,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="change-pw-title"
-          className="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg"
+          data-testid="change-password-modal"
+          className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-gutter-lg overflow-y-auto"
         >
           <form
             onSubmit={async (e) => {
@@ -514,86 +559,98 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setChangePwBusy(false)
               }
             }}
-            className="w-full max-w-md bg-surface border border-border rounded p-gutter-xl flex flex-col gap-gutter-md"
+            className="w-full max-w-md rounded-2xl bg-surface border border-border text-text-primary shadow-xl p-6 flex flex-col gap-4"
           >
-            <header className="flex items-center justify-between border-b border-border pb-gutter-sm">
-              <h2 id="change-pw-title" className="font-title text-title-lg text-text-primary">
-                Change Account Password
-              </h2>
-              <button type="button" onClick={() => setChangePwOpen(false)} aria-label="Close change password dialog">
-                <X className="w-4 h-4 text-text-secondary" />
+            <header className="flex items-center justify-between border-b border-border pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <ShieldCartLogo size="sm" />
+                <div>
+                  <h2 id="change-pw-title" className="text-base font-bold text-text-primary">
+                    Change Account Password
+                  </h2>
+                  <p className="text-[11px] text-text-secondary">
+                    Updating your password revokes existing active sessions.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChangePwOpen(false)}
+                aria-label="Close change password dialog"
+                className="p-1.5 rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+              >
+                <X className="w-4 h-4" />
               </button>
             </header>
 
             {changePwErr && (
-              <div className="p-2 rounded-sm bg-risk-critical-bg text-risk-critical-text text-body-sm">
+              <div role="alert" className="p-3 rounded-lg bg-risk-critical-bg border border-risk-critical/40 text-risk-critical-text text-[13px]">
                 {changePwErr}
               </div>
             )}
 
-            <label className="flex flex-col gap-gutter-xs text-body-sm">
-              <span className="text-label-md font-label">Current Password *</span>
-              <input
-                type="password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="rounded-sm border-border bg-background text-body-md"
-              />
-            </label>
+            <PasswordInput
+              id="change-pw-current"
+              data-testid="change-pw-current-input"
+              label="Current Password *"
+              required
+              autoComplete="current-password"
+              placeholder="Current Password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              visible={showCurrentPw}
+              onToggleVisibility={() => setShowCurrentPw((s) => !s)}
+              toggleAriaLabel={showCurrentPw ? 'Hide current password' : 'Show current password'}
+            />
 
-            <label className="flex flex-col gap-gutter-xs text-body-sm">
-              <span className="text-label-md font-label">New Password *</span>
-              <div className="relative flex items-center">
-                <input
-                  type={showNewPw ? 'text' : 'password'}
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full pr-9 rounded-sm border-border bg-background text-body-md"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNewPw((s) => !s)}
-                  aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
-                  className="absolute right-2 p-1 text-text-secondary"
-                >
-                  {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </label>
+            <PasswordInput
+              id="change-pw-new"
+              data-testid="change-pw-new-input"
+              label="New Password *"
+              required
+              autoComplete="new-password"
+              placeholder="New Password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              visible={showNewPw}
+              onToggleVisibility={() => setShowNewPw((s) => !s)}
+              toggleAriaLabel={showNewPw ? 'Hide new password' : 'Show new password'}
+            />
 
-            <PasswordStrengthChecklist password={newPassword} />
+            <PasswordStrengthChecklist password={newPassword} variant="auto" />
 
-            <label className="flex flex-col gap-gutter-xs text-body-sm">
-              <span className="text-label-md font-label">Confirm New Password *</span>
-              <input
-                type={showNewPw ? 'text' : 'password'}
-                required
-                value={confirmNewPassword}
-                onChange={(e) => setConfirmNewPassword(e.target.value)}
-                className="rounded-sm border-border bg-background text-body-md"
-              />
-              {confirmNewPassword.length > 0 && newPassword !== confirmNewPassword && (
-                <span className="text-[12px] text-risk-critical-text">Passwords do not match.</span>
-              )}
-            </label>
+            <PasswordInput
+              id="change-pw-confirm"
+              data-testid="change-pw-confirm-input"
+              label="Confirm New Password *"
+              required
+              autoComplete="new-password"
+              placeholder="Confirm New Password"
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              visible={showConfirmPw}
+              onToggleVisibility={() => setShowConfirmPw((s) => !s)}
+              toggleAriaLabel={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+              error={confirmNewPassword.length > 0 && newPassword !== confirmNewPassword ? 'Passwords do not match.' : null}
+            />
 
-            <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-border">
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
               <button
                 type="button"
                 onClick={() => setChangePwOpen(false)}
-                className="px-gutter-md py-gutter-xs rounded-sm border border-border text-label-md"
+                className="px-4 py-2.5 rounded-lg border border-border bg-surface-secondary text-text-primary hover:bg-surface-hover text-sm font-medium"
               >
                 Cancel
               </button>
-              <button
+              <AuthButton
                 type="submit"
+                data-testid="change-pw-submit-btn"
+                loading={changePwBusy}
                 disabled={changePwBusy || !isStrongPassword(newPassword) || newPassword !== confirmNewPassword || !currentPassword}
-                className="px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary text-label-md disabled:opacity-50"
+                className="!w-auto px-5 py-2.5"
               >
                 {changePwBusy ? 'Updating...' : 'Update Password'}
-              </button>
+              </AuthButton>
             </div>
           </form>
         </div>

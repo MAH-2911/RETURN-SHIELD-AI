@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '@/context/AuthContext'
+import { ThemeProvider } from '@/context/ThemeContext'
 import { App } from '@/App'
 
 function renderApp(initialRoute = '/login') {
@@ -14,7 +15,9 @@ function renderApp(initialRoute = '/login') {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialRoute]}>
         <AuthProvider>
-          <App />
+          <ThemeProvider>
+            <App />
+          </ThemeProvider>
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -24,6 +27,16 @@ function renderApp(initialRoute = '/login') {
 describe('Return Shield AI Frontend Tests', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
+    document.documentElement.removeAttribute('data-theme')
+    document.documentElement.classList.remove('dark')
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      globalThis.ResizeObserver = class ResizeObserver {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
     vi.restoreAllMocks()
   })
 
@@ -49,9 +62,18 @@ describe('Return Shield AI Frontend Tests', () => {
     vi.stubGlobal('fetch', mockFetch)
 
     renderApp('/login')
-    expect(screen.getByText('Sign in to Investigation Portal')).toBeInTheDocument()
+    expect(screen.getByText('Welcome Back')).toBeInTheDocument()
+    expect(screen.getByText(/Sign in to your account to continue/i)).toBeInTheDocument()
+    expect(screen.getByText(/AI-Powered Investigation/i)).toBeInTheDocument()
+    expect(screen.getByText(/Fraud Network Analysis/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Continue with Google/i })).not.toBeInTheDocument()
 
-    const submitBtn = screen.getByRole('button', { name: /Sign In to Workspace/i })
+    const pwInput = screen.getByPlaceholderText('Password') as HTMLInputElement
+    expect(pwInput.type).toBe('password')
+    fireEvent.click(screen.getByRole('button', { name: /Show password/i }))
+    expect(pwInput.type).toBe('text')
+
+    const submitBtn = screen.getByTestId('login-submit-btn')
     fireEvent.click(submitBtn)
 
     await waitFor(() => {
@@ -73,7 +95,7 @@ describe('Return Shield AI Frontend Tests', () => {
     )
 
     renderApp('/login')
-    fireEvent.click(screen.getByRole('button', { name: /Sign In to Workspace/i }))
+    fireEvent.click(screen.getByTestId('login-submit-btn'))
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Invalid email or password.')
@@ -1438,7 +1460,7 @@ describe('Return Shield AI Frontend Tests', () => {
     renderApp('/login')
     fireEvent.click(screen.getByTestId('forgot-password-link'))
 
-    expect(await screen.findByRole('heading', { name: /Recover Your Password/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Forgot Your Password\?/i })).toBeInTheDocument()
 
     // Step 1: Submit email
     fireEvent.change(screen.getByTestId('forgot-email-input'), {
@@ -1446,7 +1468,7 @@ describe('Return Shield AI Frontend Tests', () => {
     })
     fireEvent.click(screen.getByTestId('forgot-send-otp-btn'))
 
-    expect(await screen.findByRole('heading', { name: /Enter 6-Digit Verification Code/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Verify Your Identity/i })).toBeInTheDocument()
     expect(screen.getByTestId('resend-otp-btn')).toBeDisabled()
 
     // Step 2: Paste invalid code -> error shown cleanly -> paste valid 6-digit OTP
@@ -1462,7 +1484,7 @@ describe('Return Shield AI Frontend Tests', () => {
     fireEvent.click(screen.getByTestId('verify-otp-btn'))
 
     // Step 3: Live Password Strength Checklist & confirmation
-    expect(await screen.findByRole('heading', { name: /Set New Strong Password/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Create a New Password/i })).toBeInTheDocument()
     const resetSubmit = screen.getByTestId('reset-submit-btn')
     expect(resetSubmit).toBeDisabled()
 
@@ -1489,9 +1511,1203 @@ describe('Return Shield AI Frontend Tests', () => {
     expect(resetSubmit).toBeEnabled()
     fireEvent.click(resetSubmit)
 
+    // Success panel shown with Return to Sign In button
+    expect(await screen.findByTestId('reset-success-panel')).toHaveTextContent(
+      /password has been reset successfully/i
+    )
+    fireEvent.click(screen.getByTestId('reset-return-login-btn'))
+
     // Redirected to Login with confirmation banner
     expect(await screen.findByTestId('login-reset-success-banner')).toHaveTextContent(
       /password has been reset successfully/i
     )
+  })
+
+  it('supports Excel Bulk Return Claim Import preview, error report download, confirmation, and import history on ReturnClaimsPage', async () => {
+    localStorage.setItem('rs_access_token', 'fake-analyst-token')
+    const fetchMock = vi.fn((url: string, opts?: RequestInit) => {
+      if (url.includes('/auth/me')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'u-an',
+            user_code: 'USR-ANANYA-04',
+            full_name: 'Ananya Sharma',
+            email: 'ananya.sharma@returnshield.in',
+            role: 'Senior Fraud Analyst',
+            is_active: true,
+            created_at: '2026-01-01T00:00:00Z',
+          }),
+        })
+      }
+      if (url.includes('/claims/bulk-import/preview') && opts?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            preview_id: 'PRV-TEST-01',
+            filename: 'claims_batch.xlsx',
+            total_rows: 2,
+            valid_rows: 1,
+            invalid_rows: 1,
+            duplicate_rows: 0,
+            can_confirm: true,
+            error_report_available: true,
+            expires_at: '2026-12-18T12:00:00Z',
+            rows: [
+              {
+                row_number: 2,
+                status: 'valid',
+                customer_name: 'Aarav Kulkarni',
+                customer_email: 'aarav@example.in',
+                order_id: 'ORD-8811',
+                product_sku: 'WH-400BLK',
+                return_reason_category: 'Empty Box',
+                refund_amount_inr: 4999,
+                missing_fields: [],
+                errors: [],
+              },
+              {
+                row_number: 3,
+                status: 'invalid',
+                customer_name: 'Invalid Row',
+                customer_email: 'bad-email',
+                order_id: 'ORD-8812',
+                product_sku: 'WH-400BLK',
+                return_reason_category: 'Empty Box',
+                refund_amount_inr: null,
+                missing_fields: ['refund_amount_inr'],
+                errors: ["Invalid customer_email 'bad-email'."],
+              },
+            ],
+          }),
+        })
+      }
+      if (url.includes('/claims/bulk-import/confirm') && opts?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: async () => ({
+            import_id: 'IMP-TEST-01',
+            preview_id: 'PRV-TEST-01',
+            filename: 'claims_batch.xlsx',
+            uploaded_by_user_code: 'USR-ANANYA-04',
+            uploaded_by_email: 'ananya.sharma@returnshield.in',
+            total_rows: 2,
+            valid_rows: 1,
+            invalid_rows: 1,
+            duplicate_rows: 0,
+            successful_count: 1,
+            failed_count: 1,
+            assignments_completed: 1,
+            assignments_pending: 0,
+            status: 'completed_with_warnings',
+            imported_claim_ids: ['CLM-8811'],
+            created_claim_summaries: [
+              {
+                claim_id: 'CLM-8811',
+                order_id: 'ORD-8811',
+                customer_id: 'CUST-8811',
+                product_sku: 'WH-400BLK',
+                status: 'DELIVERY_AGENT_ASSIGNED',
+                assignment_status: 'assigned',
+                assigned_delivery_agent_id: 'USR-DLV-01',
+                delivery_agent_name: 'Vikramjeet Verma',
+              },
+            ],
+            created_at: '2026-12-18T09:00:00Z',
+          }),
+        })
+      }
+      if (url.includes('/claims/bulk-import/history')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: [
+              {
+                import_id: 'IMP-TEST-01',
+                preview_id: 'PRV-TEST-01',
+                filename: 'claims_batch.xlsx',
+                uploaded_by_user_code: 'USR-ANANYA-04',
+                uploaded_by_email: 'ananya.sharma@returnshield.in',
+                total_rows: 2,
+                valid_rows: 1,
+                invalid_rows: 1,
+                duplicate_rows: 0,
+                successful_count: 1,
+                failed_count: 1,
+                assignments_completed: 1,
+                assignments_pending: 0,
+                status: 'completed_with_warnings',
+                imported_claim_ids: ['CLM-8811'],
+                created_at: '2026-12-18T09:00:00Z',
+              },
+            ],
+          }),
+        })
+      }
+      if (url.includes('/claims?')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ items: [], total: 0, page: 1, page_size: 8, total_pages: 1 }),
+        })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderApp('/claims')
+    fireEvent.click(await screen.findByTestId('bulk-import-open-btn'))
+    expect(await screen.findByTestId('bulk-import-modal')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-tab-upload')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Upload & Preview/i)).not.toBeInTheDocument()
+
+    const fileInput = screen.getByTestId('bulk-file-input') as HTMLInputElement
+    const xlsxFile = new File([new Uint8Array([80, 75, 3, 4])], 'claims_batch.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    fireEvent.change(fileInput, { target: { files: [xlsxFile] } })
+
+    expect(await screen.findByTestId('bulk-preview-section')).toBeInTheDocument()
+    expect(screen.getByTestId('preview-total-rows')).toHaveTextContent('2')
+    expect(screen.getByTestId('preview-valid-rows')).toHaveTextContent('1')
+    expect(screen.getByTestId('preview-invalid-rows')).toHaveTextContent('1')
+    expect(screen.getByTestId('bulk-error-report-btn')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('bulk-confirm-import-btn'))
+    expect(await screen.findByTestId('bulk-import-result-banner')).toHaveTextContent('IMP-TEST-01')
+    expect(screen.getByText('CLM-8811')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('bulk-tab-history'))
+    expect(await screen.findByTestId('bulk-history-section')).toBeInTheDocument()
+  })
+
+  it('hides claim creation and bulk import controls from Admin while exposing safe pagination offset', async () => {
+    localStorage.setItem('rs_access_token', 'fake-admin-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/auth/me')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'u-admin',
+              user_code: 'USR-ROOT-ADMIN',
+              full_name: 'Platform Admin',
+              email: 'admin@returnshield.in',
+              role: 'admin',
+              is_active: true,
+              access_status: 'allowed',
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          })
+        }
+        if (url.includes('/claims?')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              items: [
+                {
+                  _id: '1',
+                  claim_id: 'CLM-2085',
+                  customer_id: 'CUST-1048',
+                  order_id: 'ORD-9041',
+                  product_name: 'Wireless Headphones',
+                  return_reason_category: 'Damaged in Transit',
+                  return_reason_text: 'Hinge cracked',
+                  refund_amount_inr: 4999,
+                  status: 'DELIVERY_AGENT_ASSIGNED',
+                  risk_score: 67,
+                  risk_category: 'High',
+                  created_at: '2026-12-14T09:00:00Z',
+                  updated_at: '2026-12-14T09:00:00Z',
+                },
+              ],
+              total: 12,
+              page: 1,
+              page_size: 8,
+              total_pages: 2,
+            }),
+          })
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+      })
+    )
+
+    renderApp('/claims')
+
+    expect(await screen.findByText('CLM-2085')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Create Claim/i })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-import-open-btn')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /New Customer \+ Order/i })).not.toBeInTheDocument()
+    expect(screen.getByTestId('claims-pagination-controls').closest('footer')).toHaveAttribute('data-chatbot-avoid', 'true')
+    expect(screen.getByTestId('chatbot-launcher')).toBeInTheDocument()
+  })
+
+  it('discovers and searches dynamic qualifying clusters in Fraud Network Graph without hardcoded limits', async () => {
+    localStorage.setItem('rs_access_token', 'fake-analyst-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/auth/me')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'u1',
+              user_code: 'USR-ANANYA-04',
+              full_name: 'Ananya Sharma',
+              email: 'ananya.sharma@returnshield.in',
+              role: 'Senior Fraud Analyst',
+              is_active: true,
+              access_status: 'allowed',
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          })
+        }
+        if (url.includes('/graph')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              nodes: [],
+              edges: [],
+              node_count: 42,
+              edge_count: 55,
+              total_clusters: 4,
+              suspicious_clusters: [
+                {
+                  cluster_id: 'Cluster #1',
+                  cluster_label: 'CUST-1048, CUST-1402',
+                  primary_customer_id: 'CUST-1048',
+                  node_count: 20,
+                  customer_count: 2,
+                  entity_count: 18,
+                  customer_ids: ['CUST-1048', 'CUST-1402'],
+                  flagged_accounts: ['CUST-1402'],
+                  shared_devices: ['DEV-44109'],
+                  shared_ips: ['IP-103.42.88.19'],
+                  qualification_reason: '1 shared device(s); 1 shared IP(s)',
+                  note: 'Shared identifiers indicate linkage requiring review, not standalone proof of fraud.',
+                },
+                {
+                  cluster_id: 'Cluster #2',
+                  cluster_label: 'CUST-1530, CUST-1892',
+                  primary_customer_id: 'CUST-1530',
+                  node_count: 10,
+                  customer_count: 2,
+                  entity_count: 8,
+                  customer_ids: ['CUST-1530', 'CUST-1892'],
+                  flagged_accounts: [],
+                  shared_devices: [],
+                  shared_ips: ['IP-106.51.74.12'],
+                  qualification_reason: '1 shared IP(s)',
+                  note: 'Shared identifiers indicate linkage requiring review.',
+                },
+                {
+                  cluster_id: 'Cluster #3',
+                  cluster_label: 'CUST-5511, CUST-5512',
+                  primary_customer_id: 'CUST-5511',
+                  node_count: 6,
+                  customer_count: 2,
+                  entity_count: 4,
+                  customer_ids: ['CUST-5511', 'CUST-5512'],
+                  flagged_accounts: [],
+                  shared_devices: ['DEV-NEW-55'],
+                  shared_ips: [],
+                  qualification_reason: '1 shared device(s)',
+                  note: 'Shared identifiers indicate linkage requiring review.',
+                },
+                {
+                  cluster_id: 'Cluster #4',
+                  cluster_label: 'CUST-7701, CUST-7702',
+                  primary_customer_id: 'CUST-7701',
+                  node_count: 6,
+                  customer_count: 2,
+                  entity_count: 4,
+                  customer_ids: ['CUST-7701', 'CUST-7702'],
+                  flagged_accounts: [],
+                  shared_devices: [],
+                  shared_ips: ['IP-45.10.22.9'],
+                  qualification_reason: '1 shared IP(s)',
+                  note: 'Shared identifiers indicate linkage requiring review.',
+                },
+              ],
+              guardrail_note: 'Relational indicators only.',
+            }),
+          })
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+      })
+    )
+
+    renderApp('/fraud-network')
+
+    expect(await screen.findByTestId('total-clusters-count')).toHaveTextContent('4 total')
+    const select = screen.getByLabelText('Customer cluster') as HTMLSelectElement
+    expect(select.options.length).toBe(5) // All + 4 clusters
+    expect(screen.getAllByText(/CUST-7701, CUST-7702/).length).toBeGreaterThanOrEqual(2)
+
+    // Search filters qualifying clusters dynamically
+    fireEvent.change(screen.getByLabelText('Filter qualifying clusters'), { target: { value: 'DEV-NEW-55' } })
+    expect(select.options.length).toBe(2) // All + Cluster #3
+    expect(screen.queryByText(/Accounts: CUST-7701/)).not.toBeInTheDocument()
+  })
+
+  it('previews ZIP evidence package counts, unreferenced warnings, and thumbnails inside BulkImportModal', async () => {
+    localStorage.setItem('rs_access_token', 'fake-analyst-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/auth/me')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'u1',
+              user_code: 'USR-ANANYA-04',
+              full_name: 'Ananya Sharma',
+              email: 'ananya.sharma@returnshield.in',
+              role: 'Senior Fraud Analyst',
+              is_active: true,
+              access_status: 'allowed',
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          })
+        }
+        if (url.includes('/claims/bulk-import/preview') && !url.includes('/image/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              preview_id: 'PRV-ZIP-01',
+              filename: 'claims_evidence.zip',
+              is_zip_package: true,
+              workbook_name: 'return_claims.xlsx',
+              total_rows: 2,
+              valid_rows: 1,
+              invalid_rows: 1,
+              duplicate_rows: 0,
+              total_evidence_images: 4,
+              matched_evidence_images: 2,
+              missing_image_references: 1,
+              unreferenced_image_files: ['extra_orphan.png'],
+              invalid_or_corrupted_images: 1,
+              invalid_image_details: [{ filename: 'bad.jpg', error: 'Corrupted JPEG bytes' }],
+              can_confirm: true,
+              error_report_available: true,
+              rows: [
+                {
+                  row_number: 2,
+                  status: 'valid',
+                  customer_name: 'Kiran Verma',
+                  customer_email: 'kiran@example.in',
+                  order_id: 'ORD-7011',
+                  product_sku: 'WH-400BLK',
+                  return_reason_category: 'Damaged in Transit',
+                  refund_amount_inr: 4999,
+                  evidence_filenames: ['photo1.jpg', 'photo2.png'],
+                  evidence_status: 'matched',
+                  evidence_items: [
+                    { filename: 'photo1.jpg', valid: true, image_key: 'IMG-AAA111', format: 'JPEG', width: 320, height: 240 },
+                    { filename: 'photo2.png', valid: true, image_key: 'IMG-BBB222', format: 'PNG', width: 320, height: 240 },
+                  ],
+                  missing_fields: [],
+                  errors: [],
+                },
+                {
+                  row_number: 3,
+                  status: 'invalid',
+                  customer_name: 'Maya Sen',
+                  customer_email: 'maya@example.in',
+                  order_id: 'ORD-7012',
+                  product_sku: 'SM-WATCH9',
+                  return_reason_category: 'Empty Box',
+                  refund_amount_inr: 12999,
+                  evidence_filenames: ['missing.jpg'],
+                  evidence_status: 'missing_or_invalid',
+                  evidence_items: [{ filename: 'missing.jpg', valid: false, error: 'Missing in evidence/ folder' }],
+                  missing_fields: [],
+                  errors: ["Missing evidence image 'missing.jpg': not found inside ZIP evidence/ folder."],
+                },
+              ],
+              expires_at: '2026-12-18T12:30:00Z',
+            }),
+          })
+        }
+        if (url.includes('/image/IMG-')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+          })
+        }
+        if (url.includes('/claims?')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ items: [], total: 0, page: 1, page_size: 8, total_pages: 1 }),
+          })
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+      })
+    )
+
+    renderApp('/claims')
+    fireEvent.click(await screen.findByTestId('bulk-import-open-btn'))
+    expect(screen.getByTestId('bulk-download-zip-template-btn')).toBeInTheDocument()
+
+    const fileInput = screen.getByTestId('bulk-file-input') as HTMLInputElement
+    const zipFile = new File([new Uint8Array([80, 75, 3, 4])], 'claims_evidence.zip', { type: 'application/zip' })
+    fireEvent.change(fileInput, { target: { files: [zipFile] } })
+
+    expect(await screen.findByTestId('zip-evidence-summary')).toBeInTheDocument()
+    expect(screen.getByTestId('zip-total-images')).toHaveTextContent('Total Images: 4')
+    expect(screen.getByTestId('zip-matched-images')).toHaveTextContent('Matched: 2')
+    expect(screen.getByTestId('zip-missing-images')).toHaveTextContent('Missing Refs: 1')
+    expect(screen.getByTestId('zip-unreferenced-images')).toHaveTextContent('Unreferenced: 1')
+    expect(screen.getByTestId('zip-invalid-images')).toHaveTextContent('Invalid/Corrupted: 1')
+    expect(screen.getByText(/extra_orphan\.png/)).toBeInTheDocument()
+    expect(screen.getByText('photo1.jpg')).toBeInTheDocument()
+    expect(screen.getByText('photo2.png')).toBeInTheDocument()
+  })
+
+  it('displays Customer-Submitted Evidence separately from Delivery Agent Inspection photos in Supervisor Review Center', async () => {
+    localStorage.setItem('rs_access_token', 'fake-supervisor-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/auth/me')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'u-sup',
+              user_code: 'USR-SUP-01',
+              full_name: 'Vikram Nair',
+              email: 'vikram.nair@returnshield.in',
+              role: 'Investigation Supervisor',
+              is_active: true,
+              access_status: 'allowed',
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          })
+        }
+        if (url.includes('/supervisor/reviews')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ready_for_review: [],
+              awaiting_feedback: [],
+              additional_investigation_required: [],
+              decided: [],
+              all_claims: [
+                {
+                  _id: '1',
+                  claim_id: 'CLM-8402',
+                  customer_id: 'CUST-8402',
+                  order_id: 'ORD-8402',
+                  product_name: 'Smart Watch Pro',
+                  return_reason_category: 'Empty Box',
+                  return_reason_text: 'Empty box claim',
+                  refund_amount_inr: 12999,
+                  status: 'READY_FOR_SUPERVISOR_REVIEW',
+                  risk_score: 72,
+                  risk_category: 'High',
+                  created_at: '2026-12-18T00:00:00Z',
+                  updated_at: '2026-12-18T00:00:00Z',
+                },
+              ],
+              decisions: [],
+            }),
+          })
+        }
+        if (url.includes('/supervisor/claims/CLM-8402')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              claim: {
+                _id: '1',
+                claim_id: 'CLM-8402',
+                customer_id: 'CUST-8402',
+                order_id: 'ORD-8402',
+                product_name: 'Smart Watch Pro',
+                return_reason_category: 'Empty Box',
+                return_reason_text: 'Empty box claim',
+                refund_amount_inr: 12999,
+                status: 'READY_FOR_SUPERVISOR_REVIEW',
+                delivery_feedback_status: 'submitted',
+                investigation_notes: [],
+                created_at: '2026-12-18T00:00:00Z',
+                updated_at: '2026-12-18T00:00:00Z',
+              },
+              customer: { full_name: 'E2E Cust 2', customer_id: 'CUST-8402' },
+              order: { order_id: 'ORD-8402' },
+              investigation: { summary: 'Investigated.' },
+              agent_executions: [],
+              risk_assessment: { composite_score: 72, risk_category: 'High' },
+              evidence: [
+                {
+                  evidence_id: 'EVD-CUST-1',
+                  claim_id: 'CLM-8402',
+                  filename: 'EVD_c2_a.jpg',
+                  original_filename: 'c2_a.jpg',
+                  content_type: 'image/jpeg',
+                  evidence_category: 'customer_submitted_evidence',
+                  evidence_source: 'customer_submitted_bulk_import',
+                  uploaded_by_role: 'Customer (Imported by Analyst)',
+                  sha256: 'abc123',
+                  file_size_bytes: 1200,
+                  uploaded_by: 'ananya.sharma@returnshield.in',
+                  uploaded_at: '2026-12-18T00:00:00Z',
+                  analysis: {},
+                },
+                {
+                  evidence_id: 'EVD-DLV-1',
+                  claim_id: 'CLM-8402',
+                  filename: 'courier_doorstep.png',
+                  original_filename: 'courier_doorstep.png',
+                  content_type: 'image/png',
+                  evidence_category: 'delivery_inspection_evidence',
+                  evidence_source: 'delivery_agent_inspection',
+                  uploaded_by_role: 'Delivery Agent',
+                  sha256: 'def456',
+                  file_size_bytes: 1400,
+                  uploaded_by: 'delivery.pune01@returnshield.in',
+                  uploaded_at: '2026-12-18T01:00:00Z',
+                  analysis: {},
+                },
+              ],
+              delivery_agent: { full_name: 'Vikramjeet Verma', user_code: 'USR-DLV-01' },
+              delivery_feedback: [
+                {
+                  feedback_id: 'FDB-01',
+                  inspection_status: 'Empty Package Observed',
+                  product_condition: 'Missing Item',
+                  packaging_condition: 'Tampered Seal',
+                  tampering_or_usage_flag: 'Empty Box Evidence',
+                  observations: 'Courier inspection confirms tray empty.',
+                  submitted_at: '2026-12-18T01:00:00Z',
+                  evidence_ids: ['EVD-DLV-1'],
+                },
+              ],
+              latest_delivery_feedback: {
+                feedback_id: 'FDB-01',
+                inspection_status: 'Empty Package Observed',
+                product_condition: 'Missing Item',
+                packaging_condition: 'Tampered Seal',
+                tampering_or_usage_flag: 'Empty Box Evidence',
+                observations: 'Courier inspection confirms tray empty.',
+                submitted_at: '2026-12-18T01:00:00Z',
+                evidence_ids: ['EVD-DLV-1'],
+              },
+              supervisor_decisions: [],
+              can_finalize_decision: true,
+              blocking_reason: null,
+            }),
+          })
+        }
+        if (url.includes('/evidence/file/')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+          })
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+      })
+    )
+
+    renderApp('/review-center?claim=CLM-8402')
+
+    const custGrid = await screen.findByTestId('supervisor-customer-evidence-grid')
+    expect(custGrid).toHaveTextContent('Customer Submitted')
+    expect(custGrid).toHaveTextContent('c2_a.jpg')
+    expect(custGrid).not.toHaveTextContent('courier_doorstep.png')
+    expect(screen.getByText('Empty Package Observed')).toBeInTheDocument()
+  })
+
+  it('validates and submits redesigned Change Password modal cleanly and respects Remember Me session storage', async () => {
+    localStorage.setItem('rs_access_token', 'fake-token-123')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, opts?: RequestInit) => {
+        if (url.includes('/auth/me')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'u1',
+              user_code: 'USR-ANANYA-04',
+              full_name: 'Ananya Sharma',
+              email: 'ananya.sharma@returnshield.in',
+              role: 'Senior Fraud Analyst',
+              is_active: true,
+              access_status: 'allowed',
+              created_at: '2026-01-01T00:00:00Z',
+            }),
+          })
+        }
+        if (url.includes('/claims?')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              items: [],
+              total: 0,
+              page: 1,
+              page_size: 8,
+              total_pages: 1,
+            }),
+          })
+        }
+        if (url.includes('/auth/login') && opts?.method === 'POST') {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              access_token: 'sess-only-token',
+              token_type: 'bearer',
+              expires_in_minutes: 60,
+              user: {
+                id: 'u1',
+                user_code: 'USR-ANANYA-04',
+                full_name: 'Ananya Sharma',
+                email: 'ananya.sharma@returnshield.in',
+                role: 'Senior Fraud Analyst',
+                is_active: true,
+                access_status: 'allowed',
+                created_at: '2026-01-01T00:00:00Z',
+              },
+            }),
+          })
+        }
+        if (url.includes('/auth/change-password') && opts?.method === 'POST') {
+          const body = JSON.parse(String(opts.body))
+          if (body.current_password !== 'Analyst@1234') {
+            return Promise.resolve({
+              ok: false,
+              status: 400,
+              json: async () => ({ detail: 'Current password is incorrect.' }),
+            })
+          }
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              changed: true,
+              message: 'Password updated successfully. Please sign in again with your new password.',
+            }),
+          })
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+      })
+    )
+
+    renderApp('/claims')
+    const userMenuBtn = await screen.findByRole('button', { name: /Ananya Sharma/i })
+    fireEvent.click(userMenuBtn)
+    fireEvent.click(screen.getByRole('button', { name: /Change Password/i }))
+
+    const modal = await screen.findByTestId('change-password-modal')
+    expect(modal).toBeInTheDocument()
+
+    const submit = screen.getByTestId('change-pw-submit-btn')
+    expect(submit).toBeDisabled()
+
+    // Weak password keeps button disabled
+    fireEvent.change(screen.getByTestId('change-pw-current-input'), { target: { value: 'WrongPass@1' } })
+    fireEvent.change(screen.getByTestId('change-pw-new-input'), { target: { value: 'weak' } })
+    expect(submit).toBeDisabled()
+
+    // Strong mismatch shows inline mismatch
+    fireEvent.change(screen.getByTestId('change-pw-new-input'), { target: { value: 'ShieldStrong@99' } })
+    fireEvent.change(screen.getByTestId('change-pw-confirm-input'), { target: { value: 'Mismatch@99' } })
+    expect(screen.getByText('Passwords do not match.')).toBeInTheDocument()
+    expect(submit).toBeDisabled()
+
+    // Wrong current password displays backend error
+    fireEvent.change(screen.getByTestId('change-pw-confirm-input'), { target: { value: 'ShieldStrong@99' } })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(await screen.findByText('Current password is incorrect.')).toBeInTheDocument()
+
+    // Correct current password updates & redirects to redesigned Login with banner
+    fireEvent.change(screen.getByTestId('change-pw-current-input'), { target: { value: 'Analyst@1234' } })
+    fireEvent.click(submit)
+    expect(await screen.findByTestId('login-reset-success-banner')).toHaveTextContent(
+      /Password updated successfully/i
+    )
+
+    // Unchecking Remember Me stores token in sessionStorage instead of localStorage
+    const rememberBox = screen.getByTestId('login-remember-checkbox') as HTMLInputElement
+    expect(rememberBox.checked).toBe(true)
+    fireEvent.click(rememberBox)
+    expect(rememberBox.checked).toBe(false)
+    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'ShieldStrong@99' } })
+    fireEvent.click(screen.getByTestId('login-submit-btn'))
+    await waitFor(() => {
+      expect(sessionStorage.getItem('rs_access_token')).toBe('sess-only-token')
+      expect(localStorage.getItem('rs_access_token')).toBeNull()
+    })
+  })
+
+  it('isolates theme preferences per employee across login, refresh, toggle, and logout', async () => {
+    const dbPrefs: Record<string, { theme: 'dark' | 'light'; is_default: boolean }> = {
+      'ananya.sharma@returnshield.in': { theme: 'dark', is_default: false },
+      'vikram.rao@returnshield.in': { theme: 'dark', is_default: false },
+    }
+    const tokenOwner: Record<string, string> = {
+      'tok-ananya': 'ananya.sharma@returnshield.in',
+      'tok-vikram': 'vikram.rao@returnshield.in',
+    }
+    const usersByEmail: Record<string, any> = {
+      'ananya.sharma@returnshield.in': {
+        id: 'u-ananya',
+        user_code: 'USR-ANANYA-04',
+        full_name: 'Ananya Sharma',
+        email: 'ananya.sharma@returnshield.in',
+        role: 'Senior Fraud Analyst',
+        is_active: true,
+        access_status: 'allowed',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+      'vikram.rao@returnshield.in': {
+        id: 'u-vikram',
+        user_code: 'USR-VIKRAM-02',
+        full_name: 'Vikram Rao',
+        email: 'vikram.rao@returnshield.in',
+        role: 'Investigation Supervisor',
+        is_active: true,
+        access_status: 'allowed',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = (init?.method || 'GET').toUpperCase()
+        const reqHeaders = new Headers(init?.headers)
+        const authHdr = reqHeaders.get('Authorization') || ''
+        const token = authHdr.replace(/^Bearer\s+/i, '')
+        const activeEmail = tokenOwner[token]
+
+        if (url.includes('/api/v1/auth/login') && method === 'POST') {
+          const body = JSON.parse(String(init?.body || '{}'))
+          const email = String(body.email || '').toLowerCase()
+          const tok = email.includes('vikram') ? 'tok-vikram' : 'tok-ananya'
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              access_token: tok,
+              token_type: 'bearer',
+              expires_in_minutes: 480,
+              user: { ...usersByEmail[email], preferences: dbPrefs[email] },
+            }),
+          }
+        }
+        if (url.includes('/api/v1/auth/me') && activeEmail) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ...usersByEmail[activeEmail], preferences: dbPrefs[activeEmail] }),
+          }
+        }
+        if (url.includes('/api/v1/auth/logout')) {
+          return { ok: true, status: 200, json: async () => ({ message: 'Logged out' }) }
+        }
+        if (url.includes('/api/v1/users/me/preferences') && activeEmail) {
+          if (method === 'PATCH') {
+            const payload = JSON.parse(String(init?.body || '{}'))
+            dbPrefs[activeEmail] = { theme: payload.theme, is_default: false }
+            return { ok: true, status: 200, json: async () => ({ theme: payload.theme }) }
+          }
+          return { ok: true, status: 200, json: async () => dbPrefs[activeEmail] }
+        }
+        if (url.includes('/api/v1/analytics/dashboard')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              window_days: 30,
+              kpis: {
+                total_claims: 1,
+                awaiting_investigation: 0,
+                suspicious_claims: 0,
+                high_risk_claims: 0,
+                critical_risk_claims: 0,
+                investigations_completed: 1,
+              },
+              risk_distribution: { Low: 1, Medium: 0, High: 0, Critical: 0 },
+              claims_over_time: [],
+              category_trends_inr: [],
+              typology_distribution: [],
+              outcomes: {},
+              recent_suspicious_claims: [],
+              recent_activity: [],
+              is_synthetic_dataset: true,
+            }),
+          }
+        }
+        if (url.includes('/api/v1/notifications')) {
+          return { ok: true, status: 200, json: async () => ({ unread_count: 0, items: [] }) }
+        }
+        return { ok: true, status: 200, json: async () => ({ items: [] }) }
+      })
+    )
+
+    // 1. Login defaults to Dark theme
+    renderApp('/login')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+
+    // 2. Employee A (Ananya) logs in -> starts with Dark, then switches to Light
+    fireEvent.click(screen.getByTestId('login-submit-btn'))
+    const toggleBtn = await screen.findByTestId('global-theme-toggle')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+
+    fireEvent.click(toggleBtn)
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+      expect(dbPrefs['ananya.sharma@returnshield.in'].theme).toBe('light')
+    })
+
+    // 3. Employee A logs out -> application immediately resets back to Dark (no leak)
+    fireEvent.click(screen.getByTitle('Sign Out'))
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    })
+
+    // 4. Employee B (Vikram) logs in on the SAME browser -> gets Vikram's Dark preference
+    const emailInput = await screen.findByPlaceholderText('Email Address')
+    fireEvent.change(emailInput, {
+      target: { value: 'vikram.rao@returnshield.in' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Password'), {
+      target: { value: 'Supervisor@1234' },
+    })
+    fireEvent.click(screen.getByTestId('login-submit-btn'))
+    await screen.findByTestId('global-theme-toggle')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+
+    // 5. Vikram logs out and Ananya logs back in -> Ananya's Light preference is restored!
+    fireEvent.click(screen.getByTitle('Sign Out'))
+    await screen.findByTestId('login-submit-btn')
+    fireEvent.change(screen.getByPlaceholderText('Email Address'), {
+      target: { value: 'ananya.sharma@returnshield.in' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Password'), {
+      target: { value: 'Analyst@1234' },
+    })
+    fireEvent.click(screen.getByTestId('login-submit-btn'))
+    await screen.findByTestId('global-theme-toggle')
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    })
+
+    // 6. Browser refresh simulation (re-mount with Ananya's active token) retains Light theme
+    cleanup()
+    renderApp('/dashboard')
+    await screen.findByTestId('global-theme-toggle')
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    })
+  })
+
+  it('prevents stale bulk upload previews across sequential ZIP/Excel uploads, race conditions, errors, removals, and modal reopens', async () => {
+    localStorage.setItem('rs_access_token', 'fake-analyst-token')
+
+    type DeferredResp = {
+      resolve: (value: any) => void
+      reject: (reason?: any) => void
+      signal?: AbortSignal
+      filename: string
+    }
+    const pendingPreviews: DeferredResp[] = []
+    let forceImmediateFailure = false
+    const historyItems = [
+      {
+        import_id: 'IMP-HIST-001',
+        filename: 'historical_batch.zip',
+        uploaded_by_user_code: 'USR-ANANYA-04',
+        uploaded_by_email: 'ananya.sharma@returnshield.in',
+        total_rows: 4,
+        successful_count: 4,
+        failed_count: 0,
+        duplicate_rows: 0,
+        assignments_completed: 4,
+        assignments_pending: 0,
+        status: 'completed',
+        imported_claim_ids: ['CLM-4001'],
+        created_at: '2026-12-10T10:00:00Z',
+      },
+    ]
+
+    const makePreviewPayload = (
+      id: string,
+      filename: string,
+      isZip: boolean,
+      rowsCount: number,
+      imgName: string | null,
+      custName: string
+    ) => ({
+      preview_id: id,
+      filename,
+      is_zip_package: isZip,
+      workbook_name: isZip ? 'return_claims.xlsx' : filename,
+      total_rows: rowsCount,
+      valid_rows: rowsCount,
+      invalid_rows: 0,
+      duplicate_rows: 0,
+      total_evidence_images: imgName ? 1 : 0,
+      matched_evidence_images: imgName ? 1 : 0,
+      missing_image_references: 0,
+      unreferenced_image_files: [],
+      invalid_or_corrupted_images: 0,
+      invalid_image_details: [],
+      can_confirm: true,
+      error_report_available: false,
+      rows: [
+        {
+          row_number: 2,
+          status: 'valid',
+          customer_name: custName,
+          customer_email: `${custName.toLowerCase().replace(/\s+/g, '.')}@example.in`,
+          order_id: `ORD-${id.slice(-4)}`,
+          product_sku: 'WH-400BLK',
+          product_name: 'Wireless Headphones',
+          return_reason_category: 'Damaged in Transit',
+          refund_amount_inr: 4999,
+          evidence_filenames: imgName ? [imgName] : [],
+          evidence_items: imgName
+            ? [
+                {
+                  filename: imgName,
+                  valid: true,
+                  image_key: `IMG-${id}`,
+                  format: 'JPEG',
+                  width: 480,
+                  height: 320,
+                  error: null,
+                },
+              ]
+            : [],
+          missing_fields: [],
+          errors: [],
+        },
+      ],
+      expires_at: '2026-12-30T00:00:00Z',
+    })
+
+    const fetchMock = vi.fn((url: string, opts?: RequestInit) => {
+      if (url.includes('/auth/me')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'u1',
+            user_code: 'USR-ANANYA-04',
+            full_name: 'Ananya Sharma',
+            email: 'ananya.sharma@returnshield.in',
+            role: 'Senior Fraud Analyst',
+            is_active: true,
+            access_status: 'allowed',
+            created_at: '2026-01-01T00:00:00Z',
+            preferences: { theme: 'dark', is_default: false },
+          }),
+        })
+      }
+      if (url.includes('/claims/bulk-import/history')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: historyItems }) })
+      }
+      if (url.includes('/claims/bulk-import/preview/') && url.includes('/image/')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          blob: async () => new Blob(['fake-img'], { type: 'image/jpeg' }),
+        })
+      }
+      if (url.includes('/claims/bulk-import/preview') && opts?.method === 'POST') {
+        const fd = opts.body as FormData
+        const file = fd.get('file') as File
+        const fname = file?.name || 'unknown.xlsx'
+        if (forceImmediateFailure) {
+          forceImmediateFailure = false
+          return Promise.resolve({
+            ok: false,
+            status: 400,
+            json: async () => ({ detail: `Validation failed cleanly for ${fname}.` }),
+          })
+        }
+        return new Promise((resolve, reject) => {
+          pendingPreviews.push({
+            resolve,
+            reject,
+            signal: opts.signal ?? undefined,
+            filename: fname,
+          })
+        })
+      }
+      if (url.includes('/claims?')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ items: [], total: 0, page: 1, page_size: 8, total_pages: 1 }),
+        })
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderApp('/claims')
+    fireEvent.click(await screen.findByTestId('bulk-import-open-btn'))
+    expect(await screen.findByTestId('bulk-import-modal')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-tab-upload')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Upload & Preview/i)).not.toBeInTheDocument()
+
+    // 1. Upload ZIP A and resolve its preview
+    const zipA = new File([new Uint8Array([80, 75, 3, 4])], 'zip_A_pkg.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [zipA] } })
+    expect(screen.getByTestId('bulk-selected-filename')).toHaveTextContent('zip_A_pkg.zip')
+    expect(screen.getByTestId('bulk-validating-banner')).toBeInTheDocument()
+    pendingPreviews[0].resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-A111', 'zip_A_pkg.zip', true, 3, 'img_A_01.jpg', 'Customer Alpha'),
+    })
+    expect(await screen.findByTestId('bulk-preview-section')).toBeInTheDocument()
+    expect(screen.getByTestId('preview-active-filename')).toHaveTextContent('zip_A_pkg.zip')
+    expect(screen.getByTestId('preview-total-rows')).toHaveTextContent('3')
+    expect(screen.getByText('Customer Alpha')).toBeInTheDocument()
+    expect(screen.getByText('img_A_01.jpg')).toBeInTheDocument()
+
+    // 2 & 3. Select ZIP B -> ZIP A's preview disappears IMMEDIATELY while B validates; then ZIP B shows only its own preview
+    const zipB = new File([new Uint8Array([80, 75, 3, 4])], 'zip_B_pkg.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [zipB] } })
+    expect(screen.getByTestId('bulk-selected-filename')).toHaveTextContent('zip_B_pkg.zip')
+    expect(screen.queryByTestId('bulk-preview-section')).not.toBeInTheDocument()
+    expect(screen.queryByText('Customer Alpha')).not.toBeInTheDocument()
+    expect(screen.queryByText('img_A_01.jpg')).not.toBeInTheDocument()
+    expect(screen.getByTestId('bulk-validating-banner')).toBeInTheDocument()
+
+    pendingPreviews[1].resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-B222', 'zip_B_pkg.zip', true, 6, 'img_B_06.jpg', 'Customer Beta'),
+    })
+    expect(await screen.findByTestId('bulk-preview-section')).toBeInTheDocument()
+    expect(screen.getByTestId('preview-active-filename')).toHaveTextContent('zip_B_pkg.zip')
+    expect(screen.getByTestId('preview-total-rows')).toHaveTextContent('6')
+    expect(screen.getByText('Customer Beta')).toBeInTheDocument()
+    expect(screen.getByText('img_B_06.jpg')).toBeInTheDocument()
+    expect(screen.queryByText('Customer Alpha')).not.toBeInTheDocument()
+
+    // 4. Upload standalone Excel (.xlsx) after ZIP file -> ZIP B preview disappears and Excel preview displays
+    const xlsxAfterZip = new File([new Uint8Array([80, 75, 3, 4])], 'claims_only.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [xlsxAfterZip] } })
+    expect(screen.queryByTestId('bulk-preview-section')).not.toBeInTheDocument()
+    pendingPreviews[2].resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-X333', 'claims_only.xlsx', false, 2, null, 'Customer Excel'),
+    })
+    expect(await screen.findByTestId('bulk-preview-section')).toBeInTheDocument()
+    expect(screen.getByTestId('preview-active-filename')).toHaveTextContent('claims_only.xlsx')
+    expect(screen.queryByTestId('zip-evidence-summary')).not.toBeInTheDocument()
+    expect(screen.getByText('Customer Excel')).toBeInTheDocument()
+
+    // 5. Upload ZIP after Excel -> Excel preview disappears and ZIP preview displays
+    const zipAfterXlsx = new File([new Uint8Array([80, 75, 3, 4])], 'zip_C_pkg.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [zipAfterXlsx] } })
+    expect(screen.queryByText('Customer Excel')).not.toBeInTheDocument()
+    pendingPreviews[3].resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-C444', 'zip_C_pkg.zip', true, 5, 'img_C_05.png', 'Customer Gamma'),
+    })
+    expect(await screen.findByTestId('zip-evidence-summary')).toBeInTheDocument()
+    expect(screen.getByText('Customer Gamma')).toBeInTheDocument()
+
+    // 6. Click Remove File and re-select the SAME file again
+    fireEvent.click(screen.getByTestId('bulk-remove-file-btn'))
+    expect(screen.queryByTestId('bulk-preview-section')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-selected-filename')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [zipAfterXlsx] } })
+    pendingPreviews[4].resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-C555', 'zip_C_pkg.zip', true, 5, 'img_C_05.png', 'Customer Gamma'),
+    })
+    expect(await screen.findByTestId('bulk-preview-section')).toBeInTheDocument()
+
+    // 7. Async race test: Start File Slow, then immediately select File Fast while Slow is pending!
+    const slowFile = new File([new Uint8Array([80, 75, 3, 4])], 'slow_old.zip', { type: 'application/zip' })
+    const fastFile = new File([new Uint8Array([80, 75, 3, 4])], 'fast_latest.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [slowFile] } })
+    const slowPending = pendingPreviews[5]
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [fastFile] } })
+    expect(slowPending.signal?.aborted).toBe(true)
+
+    const fastPending = pendingPreviews[6]
+    fastPending.resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-FAST', 'fast_latest.zip', true, 4, 'fast.jpg', 'Customer Latest'),
+    })
+    expect(await screen.findByTestId('preview-active-filename')).toHaveTextContent('fast_latest.zip')
+    expect(screen.getByText('Customer Latest')).toBeInTheDocument()
+
+    // Now force the stale slow request to resolve late -> MUST be ignored and never overwrite fast_latest.zip!
+    slowPending.resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-STALE', 'slow_old.zip', true, 9, 'stale.jpg', 'Stale Ghost Customer'),
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('preview-active-filename')).toHaveTextContent('fast_latest.zip')
+      expect(screen.queryByText('Stale Ghost Customer')).not.toBeInTheDocument()
+      expect(screen.queryByText('stale.jpg')).not.toBeInTheDocument()
+    })
+
+    // 8. Next upload fails validation -> displays error cleanly and NEVER restores previous preview
+    forceImmediateFailure = true
+    const brokenZip = new File([new Uint8Array([80, 75, 3, 4])], 'broken_missing.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [brokenZip] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Validation failed cleanly for broken_missing.zip.')
+    expect(screen.queryByTestId('bulk-preview-section')).not.toBeInTheDocument()
+    expect(screen.queryByText('Customer Latest')).not.toBeInTheDocument()
+
+    // 9 & 10. Upload valid preview, close and reopen modal -> active upload/preview is cleared while Import History stays intact
+    const freshZip = new File([new Uint8Array([80, 75, 3, 4])], 'fresh.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByTestId('bulk-file-input'), { target: { files: [freshZip] } })
+    pendingPreviews[7].resolve({
+      ok: true,
+      status: 200,
+      json: async () => makePreviewPayload('PRV-FRESH', 'fresh.zip', true, 1, 'fresh.jpg', 'Customer Fresh'),
+    })
+    expect(await screen.findByText('Customer Fresh')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('bulk-modal-close-btn'))
+    expect(screen.queryByTestId('bulk-import-modal')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('bulk-import-open-btn'))
+    expect(await screen.findByTestId('bulk-import-modal')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-preview-section')).not.toBeInTheDocument()
+    expect(screen.queryByText('Customer Fresh')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('bulk-tab-history'))
+    expect(await screen.findByTestId('bulk-history-section')).toBeInTheDocument()
+    expect(screen.getByText('IMP-HIST-001')).toBeInTheDocument()
+    expect(screen.getByText('historical_batch.zip')).toBeInTheDocument()
   })
 })

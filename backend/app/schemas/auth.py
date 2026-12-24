@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from app.core.security import validate_strong_password
 
 
@@ -14,6 +14,17 @@ UserRole = Literal[
 ]
 
 AccessStatus = Literal["allowed", "denied"]
+ThemeMode = Literal["dark", "light"]
+
+
+class UserPreferences(BaseModel):
+    theme: ThemeMode = "dark"
+    is_default: bool = True
+
+
+class UserPreferencesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    theme: ThemeMode
 
 
 class LoginRequest(BaseModel):
@@ -34,6 +45,7 @@ class UserPublic(BaseModel):
     access_updated_by: str | None = None
     last_login: datetime | None = None
     created_at: datetime
+    preferences: UserPreferences = Field(default_factory=UserPreferences)
 
 
 class TokenResponse(BaseModel):

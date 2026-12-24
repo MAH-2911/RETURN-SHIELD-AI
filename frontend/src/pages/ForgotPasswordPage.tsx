@@ -1,28 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Lock,
-  Mail,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Mail, RefreshCw, ShieldCheck } from 'lucide-react'
 import { apiFetch } from '@/api/client'
-import {
-  isStrongPassword,
-  PasswordStrengthChecklist,
-} from '@/components/PasswordStrengthChecklist'
+import { isStrongPassword, PasswordStrengthChecklist } from '@/components/PasswordStrengthChecklist'
+import { AuthLayout, ShieldCartLogo, useAuthTheme } from '@/components/auth/AuthBrandVisuals'
+import { AuthButton, AuthCard, AuthInput, OTPInput, PasswordInput } from '@/components/auth/AuthPrimitives'
 
-type RecoveryStep = 'email' | 'otp' | 'password'
+type RecoveryStep = 'email' | 'otp' | 'password' | 'success'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function ForgotPasswordPage() {
+function ForgotPasswordContent() {
+  const { isDark } = useAuthTheme()
   const navigate = useNavigate()
 
   const [step, setStep] = useState<RecoveryStep>('email')
@@ -37,6 +26,7 @@ export function ForgotPasswordPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
+  const [resetDoneMsg, setResetDoneMsg] = useState<string>('')
 
   const digitRefs = useRef<Array<HTMLInputElement | null>>([])
 
@@ -91,7 +81,6 @@ export function ForgotPasswordPage() {
       return
     }
     if (digitsOnly.length > 1) {
-      // Support pasting or multi-char entry across boxes
       const next = [...otpDigits]
       for (let offset = 0; offset < digitsOnly.length && index + offset < 6; offset++) {
         next[index + offset] = digitsOnly[offset]
@@ -166,7 +155,7 @@ export function ForgotPasswordPage() {
       return
     }
     if (newPassword !== confirmPassword) {
-      setError('Password confirmation does not match.')
+      setError('Passwords do not match.')
       return
     }
     setSubmitting(true)
@@ -180,10 +169,9 @@ export function ForgotPasswordPage() {
         }),
       })
       setResetToken(null)
-      navigate('/login', {
-        replace: true,
-        state: { resetMessage: res.message },
-      })
+      setInfoMessage(null)
+      setResetDoneMsg(res.message)
+      setStep('success')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to reset password.')
     } finally {
@@ -191,263 +179,320 @@ export function ForgotPasswordPage() {
     }
   }
 
+  const stepIndex = step === 'email' ? 1 : step === 'otp' ? 2 : 3
+
   return (
-    <div className="bg-background text-text-primary font-body min-h-screen flex flex-col justify-between">
-      <header className="w-full px-gutter-xl py-gutter-lg border-b border-border bg-surface flex items-center justify-between">
-        <div className="flex items-center gap-gutter-sm">
-          <div className="w-8 h-8 rounded-sm bg-sidebar text-on-sidebar flex items-center justify-center">
-            <ShieldCheck className="w-4 h-4" />
+    <>
+      {/* Brand header */}
+      <div className="flex items-center gap-3">
+        <ShieldCartLogo size="md" />
+        <div>
+          <div className={`text-lg font-bold tracking-tight ${isDark ? 'text-[#F1F5F9]' : 'text-[#0F172A]'}`}>
+            RETURN SHIELD <span className="text-[#8B7CF6]">AI</span>
           </div>
-          <div className="flex items-baseline gap-gutter-sm">
-            <span className="font-title text-title-md text-text-primary">Return Shield AI</span>
-            <span className="font-label text-label-sm text-text-secondary uppercase">Account Recovery</span>
+          <div className={`text-[11px] uppercase tracking-wider ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+            Detect • Investigate • Prevent
           </div>
         </div>
-        <Link
-          to="/login"
-          className="inline-flex items-center gap-1.5 text-label-md font-label text-primary hover:underline"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Sign In</span>
-        </Link>
-      </header>
+      </div>
 
-      <main className="flex-1 flex items-center justify-center px-gutter-lg py-section">
-        <div className="w-full max-w-md bg-surface border border-border rounded p-section flex flex-col gap-gutter-lg">
-          {/* Progress indicator */}
-          <div className="flex items-center justify-between gap-2 text-[11px] font-label uppercase text-text-secondary border-b border-border pb-gutter-md">
-            <span className={step === 'email' ? 'text-primary font-semibold' : 'text-risk-low-text'}>
-              1. Email
-            </span>
-            <span className="h-px flex-1 bg-border" />
-            <span
-              className={
-                step === 'otp'
-                  ? 'text-primary font-semibold'
-                  : step === 'password'
-                    ? 'text-risk-low-text'
-                    : ''
-              }
+      <AuthCard>
+        {/* 3-step progress bar */}
+        {step !== 'success' && (
+          <div className={`flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider pb-3 border-b ${isDark ? 'border-[#263448]' : 'border-[#E2E8F0]'}`}>
+            {[
+              { idx: 1, label: '1. Email' },
+              { idx: 2, label: '2. Verify' },
+              { idx: 3, label: '3. Reset' },
+            ].map((item, arrIdx) => {
+              const active = stepIndex === item.idx
+              const completed = stepIndex > item.idx
+              return (
+                <React.Fragment key={item.idx}>
+                  <span
+                    className={
+                      completed
+                        ? 'text-[#14B8A6] font-semibold'
+                        : active
+                          ? 'text-[#8B7CF6] font-semibold'
+                          : isDark
+                            ? 'text-[#64748B]'
+                            : 'text-[#94A3B8]'
+                    }
+                  >
+                    {item.label}
+                  </span>
+                  {arrIdx < 2 && (
+                    <span
+                      className={`h-px flex-1 ${
+                        completed
+                          ? 'bg-[#14B8A6]'
+                          : isDark
+                            ? 'bg-[#263448]'
+                            : 'bg-[#E2E8F0]'
+                      }`}
+                    />
+                  )}
+                </React.Fragment>
+              )
+            })}
+          </div>
+        )}
+
+        {/* Heading & description */}
+        <div className="flex flex-col items-center text-center gap-2">
+          <div
+            className={`w-11 h-11 rounded-full flex items-center justify-center border ${
+              step === 'success'
+                ? 'bg-[#052E1E]/70 border-[#22C55E]/50 text-[#22C55E]'
+                : isDark
+                  ? 'bg-[#162334] border-[#263448] text-[#14B8A6]'
+                  : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#3B82F6]'
+            }`}
+          >
+            {step === 'success' ? (
+              <ShieldCheck className="w-5 h-5" />
+            ) : (
+              <KeyRound className="w-5 h-5" />
+            )}
+          </div>
+          <h1 className={`text-xl font-bold tracking-tight ${isDark ? 'text-[#F1F5F9]' : 'text-[#0F172A]'}`}>
+            {step === 'email'
+              ? 'Forgot Your Password?'
+              : step === 'otp'
+                ? 'Verify Your Identity'
+                : step === 'password'
+                  ? 'Create a New Password'
+                  : 'Password Reset Complete'}
+          </h1>
+          <p className={`text-[13px] leading-relaxed ${isDark ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+            {step === 'email'
+              ? 'Enter your registered email address. We will send you a verification code to securely reset your password.'
+              : step === 'otp'
+                ? 'Enter the six-digit verification code sent to your registered email address.'
+                : step === 'password'
+                  ? 'Choose a strong password to secure your RETURN SHIELD AI account.'
+                  : 'Your credentials have been updated securely.'}
+          </p>
+        </div>
+
+        {infoMessage && step !== 'success' && (
+          <div
+            role="status"
+            className={`p-3 rounded-lg border text-[13px] flex items-start gap-2 ${
+              isDark
+                ? 'bg-[#0F2942]/60 border-[#3B82F6]/40 text-[#93C5FD]'
+                : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E40AF]'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#14B8A6]" />
+            <span>{infoMessage}</span>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className={`p-3 rounded-lg border text-[13px] ${
+              isDark
+                ? 'bg-[#450A0A]/65 border-[#EF4444]/45 text-[#FCA5A5]'
+                : 'bg-risk-critical-bg border-risk-critical/40 text-risk-critical-text'
+            }`}
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Step 1: Email */}
+        {step === 'email' && (
+          <form onSubmit={handleRequestOtp} noValidate className="flex flex-col gap-4">
+            <AuthInput
+              id="forgot-email-input"
+              data-testid="forgot-email-input"
+              type="email"
+              required
+              autoComplete="email"
+              icon={<Mail className="w-4 h-4" />}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Registered email address"
+              aria-label="Registered email address"
+            />
+
+            <AuthButton
+              type="submit"
+              data-testid="forgot-send-otp-btn"
+              loading={submitting}
+              disabled={!email.trim() || submitting}
             >
-              2. OTP Code
-            </span>
-            <span className="h-px flex-1 bg-border" />
-            <span className={step === 'password' ? 'text-primary font-semibold' : ''}>
-              3. New Password
-            </span>
-          </div>
+              <span>{submitting ? 'Sending Verification Code...' : 'Send Verification Code'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </AuthButton>
+          </form>
+        )}
 
-          <div className="flex flex-col gap-1">
-            <h1 className="font-headline text-headline-md text-text-primary flex items-center gap-2">
-              <KeyRound className="w-5 h-5 text-primary" />
-              <span>
-                {step === 'email'
-                  ? 'Recover Your Password'
-                  : step === 'otp'
-                    ? 'Enter 6-Digit Verification Code'
-                    : 'Set New Strong Password'}
+        {/* Step 2: 6-digit OTP */}
+        {step === 'otp' && (
+          <form onSubmit={handleVerifyOtp} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className={isDark ? 'text-[#CBD5E1] font-medium' : 'text-[#334155] font-medium'}>
+                  6-Digit Verification Code
+                </span>
+                <span className="font-mono text-[#14B8A6] truncate max-w-[190px]" title={email}>
+                  {email}
+                </span>
+              </div>
+              <OTPInput
+                digits={otpDigits}
+                digitRefs={digitRefs}
+                onChangeDigit={handleDigitChange}
+                onKeyDownDigit={handleDigitKeyDown}
+                onPasteDigits={handleDigitPaste}
+              />
+              <span className={`text-[11px] ${isDark ? 'text-[#64748B]' : 'text-[#64748B]'}`}>
+                Single-use code expires in 5 minutes (maximum 5 verification attempts).
               </span>
-            </h1>
-            <p className="font-body text-body-sm text-text-secondary">
-              {step === 'email'
-                ? 'Enter your registered employee email to receive a 5-minute single-use verification code.'
-                : step === 'otp'
-                  ? `Enter the 6-digit code sent to ${email}. Valid for 5 minutes (max 5 attempts).`
-                  : 'Create a strong password that satisfies all security rules and differs from your current password.'}
-            </p>
-          </div>
+            </div>
 
-          {infoMessage && (
+            <AuthButton
+              type="submit"
+              data-testid="verify-otp-btn"
+              loading={submitting}
+              disabled={submitting || otpCode.length !== 6}
+            >
+              <span>{submitting ? 'Verifying Code...' : 'Verify OTP & Continue'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </AuthButton>
+
+            <div className={`flex items-center justify-between text-[13px] pt-3 border-t ${isDark ? 'border-[#263448]' : 'border-[#E2E8F0]'}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('email')
+                  setOtpDigits(['', '', '', '', '', ''])
+                  setError(null)
+                }}
+                className={`inline-flex items-center gap-1 ${isDark ? 'text-[#94A3B8] hover:text-[#F1F5F9]' : 'text-[#475569] hover:text-[#0F172A]'}`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Change Email</span>
+              </button>
+              <button
+                type="button"
+                data-testid="resend-otp-btn"
+                disabled={cooldownSec > 0 || submitting}
+                onClick={() => handleRequestOtp()}
+                className={`inline-flex items-center gap-1.5 font-medium hover:underline disabled:opacity-50 disabled:no-underline ${
+                  isDark ? 'text-[#60A5FA] hover:text-[#93C5FD]' : 'text-[#2563EB] hover:text-[#1D4ED8]'
+                }`}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{cooldownSec > 0 ? `Resend in ${cooldownSec}s` : 'Resend Code'}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Step 3: Create New Password */}
+        {step === 'password' && (
+          <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
+            <PasswordInput
+              id="reset-new-password-input"
+              data-testid="reset-new-password-input"
+              label="New Password"
+              required
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New Password"
+              visible={showNewPassword}
+              onToggleVisibility={() => setShowNewPassword((s) => !s)}
+              toggleAriaLabel={showNewPassword ? 'Hide new password' : 'Show new password'}
+            />
+
+            <PasswordStrengthChecklist password={newPassword} />
+
+            <PasswordInput
+              id="reset-confirm-password-input"
+              data-testid="reset-confirm-password-input"
+              label="Confirm New Password"
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Confirm New Password"
+              visible={showConfirmPassword}
+              onToggleVisibility={() => setShowConfirmPassword((s) => !s)}
+              toggleAriaLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              error={confirmPassword.length > 0 && !passwordsMatch ? 'Passwords do not match.' : null}
+            />
+
+            <AuthButton
+              type="submit"
+              data-testid="reset-submit-btn"
+              loading={submitting}
+              disabled={!canSubmitNewPassword}
+              className="mt-1"
+            >
+              <span>{submitting ? 'Updating Password...' : 'Reset Password'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </AuthButton>
+          </form>
+        )}
+
+        {/* Step 4: Success screen with explicit Return to Sign In button */}
+        {step === 'success' && (
+          <div data-testid="reset-success-panel" className="flex flex-col gap-4">
             <div
               role="status"
-              className="p-gutter-sm rounded-sm bg-primary-container border border-primary/20 text-on-primary-container text-body-sm flex items-start gap-2"
+              className={`p-3.5 rounded-lg border text-[13px] flex items-start gap-2.5 ${
+                isDark
+                  ? 'bg-[#052E1E]/60 border-[#22C55E]/40 text-[#86EFAC]'
+                  : 'bg-risk-low-bg border-risk-low/40 text-risk-low-text'
+              }`}
             >
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{infoMessage}</span>
+              <span>{resetDoneMsg}</span>
             </div>
-          )}
-
-          {error && (
-            <div
-              role="alert"
-              className="p-gutter-sm rounded-sm bg-risk-critical-bg border border-risk-critical/40 text-risk-critical-text text-body-sm"
+            <AuthButton
+              type="button"
+              data-testid="reset-return-login-btn"
+              onClick={() =>
+                navigate('/login', {
+                  replace: true,
+                  state: { resetMessage: resetDoneMsg },
+                })
+              }
             >
-              {error}
-            </div>
-          )}
+              <span>Return to Sign In</span>
+              <ArrowRight className="w-4 h-4" />
+            </AuthButton>
+          </div>
+        )}
 
-          {step === 'email' && (
-            <form onSubmit={handleRequestOtp} className="flex flex-col gap-gutter-lg">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-text-primary">Registered Work Email</span>
-                <div className="relative flex items-center">
-                  <span aria-hidden="true" className="absolute left-gutter-md text-text-secondary pointer-events-none">
-                    <Mail className="w-4 h-4" />
-                  </span>
-                  <input
-                    data-testid="forgot-email-input"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="employee@returnshield.in"
-                    className="w-full pl-9 pr-gutter-md py-gutter-sm rounded-sm border-border bg-surface text-body-md text-text-primary focus:border-primary focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-              </label>
+        {step !== 'success' && (
+          <div className={`text-center pt-2 border-t ${isDark ? 'border-[#263448]' : 'border-[#E2E8F0]'}`}>
+            <Link
+              to="/login"
+              className={`inline-flex items-center gap-1.5 text-[13px] font-medium hover:underline ${
+                isDark ? 'text-[#60A5FA] hover:text-[#93C5FD]' : 'text-[#2563EB] hover:text-[#1D4ED8]'
+              }`}
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Sign In</span>
+            </Link>
+          </div>
+        )}
+      </AuthCard>
+    </>
+  )
+}
 
-              <button
-                type="submit"
-                data-testid="forgot-send-otp-btn"
-                disabled={submitting || !email.trim()}
-                className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-sm bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-60"
-              >
-                <span>{submitting ? 'Sending Verification Code...' : 'Send Verification Code'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-          )}
-
-          {step === 'otp' && (
-            <form onSubmit={handleVerifyOtp} className="flex flex-col gap-gutter-lg">
-              <div className="flex flex-col gap-2">
-                <span className="font-label text-label-md text-text-primary">6-Digit OTP Code</span>
-                <div className="grid grid-cols-6 gap-2">
-                  {otpDigits.map((digit, idx) => (
-                    <input
-                      key={idx}
-                      ref={(el) => {
-                        digitRefs.current[idx] = el
-                      }}
-                      data-testid={`otp-digit-${idx}`}
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                      maxLength={6}
-                      aria-label={`OTP digit ${idx + 1}`}
-                      value={digit}
-                      onChange={(e) => handleDigitChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                      onPaste={handleDigitPaste}
-                      className="h-12 text-center font-mono text-headline-md rounded-sm border border-border-strong bg-background text-text-primary focus:border-primary focus:ring-1 focus:ring-primary"
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                data-testid="verify-otp-btn"
-                disabled={submitting || otpCode.length !== 6}
-                className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-sm bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-60"
-              >
-                <span>{submitting ? 'Verifying Code...' : 'Verify OTP & Continue'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <div className="flex items-center justify-between text-body-sm pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep('email')
-                    setOtpDigits(['', '', '', '', '', ''])
-                    setError(null)
-                  }}
-                  className="text-text-secondary hover:text-text-primary inline-flex items-center gap-1"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Change Email</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="resend-otp-btn"
-                  disabled={cooldownSec > 0 || submitting}
-                  onClick={() => handleRequestOtp()}
-                  className="inline-flex items-center gap-1 text-primary font-medium hover:underline disabled:text-text-secondary disabled:no-underline"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>
-                    {cooldownSec > 0 ? `Resend in ${cooldownSec}s` : 'Resend Code'}
-                  </span>
-                </button>
-              </div>
-            </form>
-          )}
-
-          {step === 'password' && (
-            <form onSubmit={handleResetPassword} className="flex flex-col gap-gutter-md">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-text-primary">New Password</span>
-                <div className="relative flex items-center">
-                  <span aria-hidden="true" className="absolute left-gutter-md text-text-secondary pointer-events-none">
-                    <Lock className="w-4 h-4" />
-                  </span>
-                  <input
-                    data-testid="reset-new-password-input"
-                    type={showNewPassword ? 'text' : 'password'}
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new strong password"
-                    autoComplete="new-password"
-                    className="w-full pl-9 pr-10 py-gutter-sm rounded-sm border-border bg-surface text-body-md text-text-primary"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPassword((s) => !s)}
-                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
-                    className="absolute right-gutter-sm p-gutter-xs text-text-secondary hover:text-text-primary"
-                  >
-                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </label>
-
-              <PasswordStrengthChecklist password={newPassword} />
-
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-text-primary">Confirm New Password</span>
-                <div className="relative flex items-center">
-                  <span aria-hidden="true" className="absolute left-gutter-md text-text-secondary pointer-events-none">
-                    <Lock className="w-4 h-4" />
-                  </span>
-                  <input
-                    data-testid="reset-confirm-password-input"
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
-                    autoComplete="new-password"
-                    className="w-full pl-9 pr-10 py-gutter-sm rounded-sm border-border bg-surface text-body-md text-text-primary"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((s) => !s)}
-                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute right-gutter-sm p-gutter-xs text-text-secondary hover:text-text-primary"
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                {confirmPassword.length > 0 && !passwordsMatch && (
-                  <span className="text-[12px] text-risk-critical-text">Passwords do not match.</span>
-                )}
-              </label>
-
-              <button
-                type="submit"
-                data-testid="reset-submit-btn"
-                disabled={!canSubmitNewPassword}
-                className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-sm bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-50 mt-2"
-              >
-                <span>{submitting ? 'Updating Password...' : 'Reset Password'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-          )}
-        </div>
-      </main>
-    </div>
+export function ForgotPasswordPage() {
+  return (
+    <AuthLayout centered>
+      <ForgotPasswordContent />
+    </AuthLayout>
   )
 }

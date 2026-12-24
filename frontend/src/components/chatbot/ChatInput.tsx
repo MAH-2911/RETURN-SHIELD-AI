@@ -59,7 +59,7 @@ export function ChatInput({
           data-testid="chatbot-stop-btn"
           onClick={onStop}
           aria-label="Stop generation"
-          className="h-9 px-3 rounded-sm bg-risk-critical text-white hover:bg-risk-critical/90 inline-flex items-center gap-1.5 text-label-md shrink-0"
+          className="h-9 px-3 rounded-sm bg-risk-critical text-on-risk-critical hover:bg-risk-critical/90 inline-flex items-center gap-1.5 text-label-md shrink-0"
         >
           <Square className="w-3.5 h-3.5 fill-current" />
           <span>Stop</span>
