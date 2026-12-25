@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Clock, PackageX, ShieldAlert } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { apiFetch } from '@/api/client'
 import { ErrorBanner, LoadingPanel, RiskBadge, StatusBadge } from '@/components/RiskBadge'
 import { useTheme } from '@/context/ThemeContext'
+import { getChartTheme } from '@/utils/chartTheme'
 import { formatDateTimeIST, formatINR } from '@/utils/format'
 import type { ReturnClaim } from '@/types/api'
 
@@ -38,6 +39,7 @@ interface DashboardResponse {
 export function DashboardPage() {
   const [windowDays, setWindowDays] = useState(30)
   const { isDark } = useTheme()
+  const chartTheme = getChartTheme(isDark)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard', windowDays],
@@ -155,24 +157,37 @@ export function DashboardPage() {
               </span>
             </div>
           </header>
-          <div className="h-56 w-full">
+          <div className="h-56 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.claims_over_time}>
-                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#263448' : '#E2E8F0'} vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: isDark ? '#111C2A' : '#FFFFFF',
-                    borderColor: isDark ? '#263448' : '#E2E8F0',
-                    color: isDark ? '#F1F5F9' : '#172033',
-                    borderRadius: '8px',
-                  }}
-                  itemStyle={{ color: isDark ? '#F1F5F9' : '#172033' }}
-                  labelStyle={{ color: isDark ? '#94A3B8' : '#64748B' }}
+              <BarChart key={isDark ? 'dash-dark' : 'dash-light'} data={data.claims_over_time}>
+                <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  stroke={chartTheme.axisStroke}
+                  tick={{ fontSize: 11, fill: chartTheme.tickFill }}
+                  tickLine={{ stroke: chartTheme.axisStroke }}
                 />
-                <Bar dataKey="total" name="Total Claims" fill={isDark ? '#8B7CF6' : '#6366F1'} radius={[3, 3, 0, 0]} />
-                <Bar dataKey="flagged" name="Flagged (60+)" fill={isDark ? '#F97316' : '#EA580C'} radius={[3, 3, 0, 0]} />
+                <YAxis
+                  allowDecimals={false}
+                  stroke={chartTheme.axisStroke}
+                  tick={{ fontSize: 11, fill: chartTheme.tickFill }}
+                  tickLine={{ stroke: chartTheme.axisStroke }}
+                />
+                <Tooltip
+                  contentStyle={chartTheme.tooltipContentStyle}
+                  itemStyle={chartTheme.tooltipItemStyle}
+                  labelStyle={chartTheme.tooltipLabelStyle}
+                  cursor={{ fill: chartTheme.cursorFill }}
+                />
+                <Legend
+                  wrapperStyle={{
+                    fontSize: '12px',
+                    color: chartTheme.legendTextColor,
+                    paddingTop: '6px',
+                  }}
+                />
+                <Bar dataKey="total" name="Total Claims" fill={chartTheme.seriesPrimary} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="flagged" name="Flagged (60+)" fill={chartTheme.seriesSecondary} radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

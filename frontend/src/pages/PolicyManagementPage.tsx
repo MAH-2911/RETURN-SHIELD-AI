@@ -197,28 +197,30 @@ export function PolicyManagementPage() {
           <header className="px-gutter-lg py-gutter-md border-b border-border">
             <h2 className="font-title text-title-md text-text-primary">Category-Specific Return Rules</h2>
           </header>
-          <table className="w-full text-left border-collapse text-body-sm">
-            <thead className="bg-surface-secondary border-b border-border">
-              <tr>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Category</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Window (Days)</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Photo Required &gt;=</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Serial Check &gt;=</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Baseline Return Rate</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {activePolicy.category_rules.map((r) => (
-                <tr key={r.category}>
-                  <td className="px-gutter-lg py-gutter-md font-medium text-text-primary">{r.category}</td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">{r.return_window_days}d</td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">₹{r.require_photo_above_inr.toLocaleString('en-IN')}</td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">₹{r.require_serial_check_above_inr.toLocaleString('en-IN')}</td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">{(r.baseline_return_rate * 100).toFixed(1)}%</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-body-sm">
+              <thead className="bg-surface-secondary border-b border-border">
+                <tr>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Category</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Window (Days)</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Photo Required &gt;=</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Serial Check &gt;=</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Baseline Return Rate</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {activePolicy.category_rules.map((r) => (
+                  <tr key={r.category}>
+                    <td className="px-gutter-lg py-gutter-md font-medium text-text-primary">{r.category}</td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">{r.return_window_days}d</td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">₹{r.require_photo_above_inr.toLocaleString('en-IN')}</td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">₹{r.require_serial_check_above_inr.toLocaleString('en-IN')}</td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">{(r.baseline_return_rate * 100).toFixed(1)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
     </>

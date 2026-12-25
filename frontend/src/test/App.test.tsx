@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '@/context/AuthContext'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { App } from '@/App'
+import { getChartTheme } from '@/utils/chartTheme'
 
 function renderApp(initialRoute = '/login') {
   const qc = new QueryClient({
@@ -829,7 +830,7 @@ describe('Return Shield AI Frontend Tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Generate Investigation Report/i }))
     await waitFor(() => {
-      expect(screen.getByTestId('email-delivery-status-badge')).toHaveTextContent('Email Sent')
+      expect(screen.getByTestId('email-delivery-status-badge')).toHaveTextContent('SMTP Accepted · Inbox Unverified')
     })
 
     fireEvent.click(screen.getByRole('button', { name: /Resend Email/i }))
@@ -3250,5 +3251,231 @@ describe('Return Shield AI Frontend Tests', () => {
     expect(dropdown).toBeInTheDocument()
     expect(screen.getByTestId('dropdown-full-name')).toHaveTextContent(longName)
     expect(screen.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+  })
+
+  it('provides high-contrast Dark/Light chart theme tokens and renders Simulation Lab Execution Results without undefined CSS variables', async () => {
+    const darkTokens = getChartTheme(true)
+    const lightTokens = getChartTheme(false)
+
+    expect(darkTokens.seriesPrimary).not.toBe('#000000')
+    expect(darkTokens.tickFill).toBe('#CBD5E1')
+    expect(darkTokens.tooltipContentStyle.backgroundColor).toBe('#0F172A')
+    expect(darkTokens.tooltipItemStyle.color).toBe('#F1F5F9')
+
+    expect(lightTokens.seriesPrimary).not.toBe('#000000')
+    expect(lightTokens.tickFill).toBe('#334155')
+    expect(lightTokens.tooltipContentStyle.backgroundColor).toBe('#FFFFFF')
+    expect(lightTokens.tooltipItemStyle.color).toBe('#1E293B')
+
+    const adminUser = {
+      id: 'u-adm',
+      user_code: 'USR-ADM-01',
+      full_name: 'Admin User',
+      email: 'admin@returnshield.in',
+      role: 'admin',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      preferences: { theme: 'dark' },
+    }
+    const archivedSim = {
+      simulation_id: 'SIM-ARCH-01',
+      name: 'Archived Empty Box Regression',
+      description: 'Archived test scenario',
+      scenario_type: 'empty_box',
+      scenario_label: 'Empty-Box Allegation',
+      configuration: {
+        scenario_type: 'empty_box',
+        scenario_label: 'Empty-Box Allegation',
+        reason_category: 'Empty Box Received',
+        reason_text: 'Sealed outer carton arrived empty.',
+        customer_name: 'Synthetic Tester',
+        product_sku: 'SKU-CAM-01',
+        product_category: 'Electronics',
+        refund_amount_inr: 64500,
+        include_evidence: false,
+        claims_90d: 4,
+        flagged_links: 2,
+      },
+      created_by_id: 'USR-ADM-01',
+      created_by_name: 'Admin User',
+      created_at: '2026-12-20T10:00:00Z',
+      updated_at: '2026-12-20T10:00:00Z',
+      execution_status: 'completed',
+      execution_count: 1,
+      last_executed_at: '2026-12-20T10:05:00Z',
+      latest_risk_score: 72.4,
+      latest_risk_category: 'High',
+      is_deleted: true,
+      latest_execution: {
+        execution_id: 'SIM-EXEC-ARCH-01',
+        simulation_id: 'SIM-ARCH-01',
+        policy_version: 'POL-v4.3',
+        status: 'completed',
+        is_synthetic_simulation: true,
+        experimental_label: 'EXPERIMENTAL',
+        simulation_customer_id: 'SIM-CUST-01',
+        simulation_order_id: 'SIM-ORD-01',
+        simulation_claim_id: 'SIM-CLM-01',
+        assessment: {
+          composite_score: 72.4,
+          risk_category: 'High',
+          confidence: 'High',
+          data_completeness: 80,
+          recommended_action: 'Hold Refund & Escalate',
+          critical_rule_applied: 'POL-VALUE-02',
+          factors: [
+            {
+              factor_key: 'claim_text',
+              factor_name: 'Claim Narrative',
+              weight_percent: 25,
+              raw_factor_score: 80,
+              weighted_contribution: 20,
+              evidence_refs: ['AG-01'],
+              evidence_summary: 'Mismatch detected',
+              is_missing: false,
+            },
+            {
+              factor_key: 'graph_links',
+              factor_name: 'Fraud Graph',
+              weight_percent: 20,
+              raw_factor_score: 60,
+              weighted_contribution: 12,
+              evidence_refs: ['AG-02'],
+              evidence_summary: 'Shared device',
+              is_missing: false,
+            },
+          ],
+        },
+        agent_outputs: {},
+        agent_breakdown: [],
+        detailed_explanation: null,
+        summary: '[SYNTHETIC SIMULATION] Score 72.4/100 (High).',
+        executed_at: '2026-12-20T10:05:00Z',
+      },
+    }
+
+    localStorage.setItem('rs_access_token', 'fake-admin-chart-jwt')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url)
+        if (u.includes('/auth/me')) return { ok: true, status: 200, json: async () => adminUser }
+        if (u.includes('/users/me/preferences')) return { ok: true, status: 200, json: async () => ({ theme: 'dark', is_default: false }) }
+        if (u.includes('/notifications')) return { ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) }
+        if (u.includes('/chatbot')) return { ok: true, status: 200, json: async () => ({ items: [], suggestions: [], status: 'ready' }) }
+        if (u.includes('/simulation/scenarios')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ items: [{ scenario_type: 'empty_box', label: 'Empty-Box Allegation' }] }),
+          }
+        }
+        if (u.includes('/simulation/SIM-ARCH-01')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ simulation: archivedSim, execution_history: [archivedSim.latest_execution] }),
+          }
+        }
+        if (u.includes('/simulation')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              items: [archivedSim],
+              overview: {
+                total_saved: 1,
+                active_count: 0,
+                archived_count: 1,
+                executed_count: 1,
+                draft_count: 0,
+                total_executions: 1,
+              },
+            }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({}) }
+      })
+    )
+
+    renderApp('/simulation-lab')
+    expect(await screen.findByText('Archived Empty Box Regression')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Archived Empty Box Regression'))
+    const resultsTab = await screen.findByRole('button', { name: '3. Execution Results' })
+    fireEvent.click(resultsTab)
+
+    const chartBox = await screen.findByTestId('simulation-results-chart')
+    expect(chartBox).toBeInTheDocument()
+    expect(screen.getByText('Risk Factor Contribution Breakdown')).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('var(--color-')
+
+    // Toggle Light Mode while chart is visible and confirm theme switches cleanly without broken vars
+    const toggleBtn = screen.getByTestId('global-theme-toggle')
+    fireEvent.click(toggleBtn)
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    })
+    expect(screen.getByTestId('simulation-results-chart')).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('var(--color-')
+  })
+
+  it('stacks open mobile sidebar drawer and backdrop above floating AI Assistant launcher so footer and logout stay unobstructed', async () => {
+    const analyst = {
+      id: 'u-mob',
+      user_code: 'USR-ANANYA-04',
+      full_name: 'Ananya Sharma',
+      email: 'ananya.sharma@returnshield.in',
+      role: 'Senior Fraud Analyst',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      preferences: { theme: 'dark' },
+    }
+    localStorage.setItem('rs_access_token', 'fake-mobile-jwt')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url)
+        if (u.includes('/auth/me')) return { ok: true, status: 200, json: async () => analyst }
+        if (u.includes('/users/me/preferences')) return { ok: true, status: 200, json: async () => ({ theme: 'dark', is_default: false }) }
+        if (u.includes('/notifications')) return { ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) }
+        if (u.includes('/chatbot')) return { ok: true, status: 200, json: async () => ({ items: [], suggestions: [], status: 'ready' }) }
+        if (u.includes('/analytics/dashboard')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              kpis: { total_claims: 1, awaiting_investigation: 0, suspicious_claims: 0, high_risk_claims: 0, critical_risk_claims: 0, investigations_completed: 1 },
+              risk_distribution: { Low: 1, Medium: 0, High: 0, Critical: 0 },
+              claims_over_time: [],
+              category_trends_inr: [],
+              typology_distribution: [],
+              outcomes: {},
+              recent_suspicious_claims: [],
+              recent_activity: [],
+              is_synthetic_dataset: true,
+            }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({}) }
+      })
+    )
+
+    renderApp('/dashboard')
+    const sidebar = await screen.findByTestId('app-sidebar')
+    const launcher = screen.getByTestId('chatbot-launcher')
+
+    expect(sidebar).toHaveClass('z-50', 'md:z-30', '-translate-x-full')
+    expect(launcher).toHaveClass('z-30')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }))
+    const backdrop = await screen.findByTestId('mobile-sidebar-backdrop')
+    expect(backdrop).toHaveClass('z-40')
+    expect(sidebar).toHaveClass('translate-x-0')
+    expect(screen.getByTestId('sidebar-profile-footer')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Sidebar Sign Out' })).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }))
+    expect(screen.queryByTestId('mobile-sidebar-backdrop')).not.toBeInTheDocument()
+    expect(sidebar).toHaveClass('-translate-x-full')
   })
 })

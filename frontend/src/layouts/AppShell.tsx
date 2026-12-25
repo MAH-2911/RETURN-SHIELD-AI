@@ -169,8 +169,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {mobileOpen && (
         <div
           aria-hidden="true"
+          data-testid="mobile-sidebar-backdrop"
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-30 bg-sidebar/50 md:hidden"
+          className="fixed inset-0 z-40 bg-sidebar/50 md:hidden"
         />
       )}
 
@@ -179,7 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         data-testid="app-sidebar"
         className={`${
           collapsed ? 'w-16' : 'w-60'
-        } fixed inset-y-0 left-0 z-40 h-screen md:sticky md:top-0 shrink-0 bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col overflow-hidden transition-all duration-state-change ${
+        } fixed inset-y-0 left-0 z-50 md:z-30 h-screen md:sticky md:top-0 shrink-0 bg-sidebar text-on-sidebar border-r border-sidebar-border flex flex-col overflow-hidden transition-all duration-state-change ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
@@ -319,11 +320,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="w-4 h-4" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm min-w-0">
-              <span className="hidden xl:inline font-body text-body-sm text-text-secondary whitespace-nowrap">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm min-w-0 flex-1">
+              <span className="hidden 2xl:inline font-body text-body-sm text-text-secondary whitespace-nowrap">
                 {sectionName}
               </span>
-              <ChevronRight className="hidden xl:inline w-3.5 h-3.5 text-text-secondary shrink-0" />
+              <ChevronRight className="hidden 2xl:inline w-3.5 h-3.5 text-text-secondary shrink-0" />
               <span className="font-title text-title-sm text-text-primary truncate min-w-0">
                 {pageTitle}
               </span>
@@ -331,7 +332,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-gutter-md shrink-0 min-w-0 max-w-full">
-            <form onSubmit={handleGlobalSearch} className="relative w-44 xl:w-64 hidden lg:block">
+            <form onSubmit={handleGlobalSearch} className="relative w-40 xl:w-52 2xl:w-64 hidden lg:block">
               <Search className="w-4 h-4 text-text-secondary absolute left-gutter-md top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -371,7 +372,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <span className="font-body text-body-sm text-text-secondary tabular-nums hidden xl:inline">
+            <span className="font-body text-body-sm text-text-secondary tabular-nums hidden 2xl:inline">
               {formatDateDDMMMYYYY(new Date().toISOString())}
             </span>
 
@@ -402,10 +403,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div
                   role="status"
                   data-testid="theme-feedback-toast"
-                  className={`hidden md:inline-flex items-center px-2 py-0.5 rounded-xs text-[11px] font-label border whitespace-nowrap ${
+                  className={`hidden md:inline-flex items-center px-2.5 py-1 rounded-xs text-[11px] font-label border whitespace-nowrap absolute right-0 top-full mt-1.5 z-50 shadow-sm ${
                     themeError
                       ? 'bg-risk-critical-bg border-risk-critical/40 text-risk-critical-text'
-                      : 'bg-risk-low-bg border-risk-low/40 text-risk-low-text'
+                      : 'bg-surface border-border text-risk-low-text'
                   }`}
                 >
                   {themeError || themeFeedback}

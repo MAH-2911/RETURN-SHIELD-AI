@@ -16,6 +16,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -27,6 +28,8 @@ import { SimulationDeleteModal } from '@/components/simulation/SimulationDeleteM
 import { SimulationExplanationTab } from '@/components/simulation/SimulationExplanationTab'
 import { SimulationFormModal } from '@/components/simulation/SimulationFormModal'
 import { useAuth } from '@/context/AuthContext'
+import { useTheme } from '@/context/ThemeContext'
+import { getChartTheme } from '@/utils/chartTheme'
 import { formatDateTimeIST, formatINR } from '@/utils/format'
 import type {
   SavedSimulation,
@@ -77,6 +80,8 @@ function StatusPill({ status, archived }: { status: string; archived?: boolean }
 
 export function SimulationLabPage() {
   const { user } = useAuth()
+  const { isDark } = useTheme()
+  const chartTheme = getChartTheme(isDark)
   const qc = useQueryClient()
 
   const [includeArchived, setIncludeArchived] = useState(false)
@@ -729,24 +734,80 @@ export function SimulationLabPage() {
                       />
                     </div>
 
-                    <div className="h-64 w-full border border-border rounded-sm p-gutter-sm bg-surface">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={activeExecution.assessment.factors.map((f) => ({
-                            name: f.factor_name.split(' ')[0],
-                            Contribution: f.weighted_contribution,
-                            MaxWeight: f.weight_percent,
-                          }))}
-                          margin={{ top: 12, right: 16, left: 0, bottom: 4 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                          <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} />
-                          <YAxis tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} />
-                          <Tooltip />
-                          <Bar dataKey="Contribution" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
-                          <Bar dataKey="MaxWeight" fill="var(--color-border)" radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
+                    <div className="w-full min-w-0 border border-border rounded-sm p-gutter-md bg-surface flex flex-col gap-gutter-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
+                        <h3 className="text-label-md font-label text-text-primary">
+                          Risk Factor Contribution Breakdown
+                        </h3>
+                        <span className="text-caption text-text-secondary">
+                          Weighted contribution vs. maximum factor weight
+                        </span>
+                      </div>
+                      {activeExecution.assessment.factors.length === 0 ? (
+                        <div className="h-56 flex items-center justify-center text-body-sm text-text-secondary border border-dashed border-border rounded-sm">
+                          No risk factor breakdown data returned for this execution.
+                        </div>
+                      ) : (
+                        <div className="h-72 w-full min-w-0" data-testid="simulation-results-chart">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              key={isDark ? 'sim-chart-dark' : 'sim-chart-light'}
+                              data={activeExecution.assessment.factors.map((f) => ({
+                                name: f.factor_name.split(' ')[0],
+                                fullName: f.factor_name,
+                                Contribution: f.weighted_contribution,
+                                MaxWeight: f.weight_percent,
+                              }))}
+                              margin={{ top: 12, right: 16, left: 0, bottom: 8 }}
+                            >
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke={chartTheme.gridStroke}
+                                vertical={false}
+                              />
+                              <XAxis
+                                dataKey="name"
+                                stroke={chartTheme.axisStroke}
+                                tick={{ fontSize: 11, fill: chartTheme.tickFill }}
+                                tickLine={{ stroke: chartTheme.axisStroke }}
+                              />
+                              <YAxis
+                                stroke={chartTheme.axisStroke}
+                                tick={{ fontSize: 11, fill: chartTheme.tickFill }}
+                                tickLine={{ stroke: chartTheme.axisStroke }}
+                              />
+                              <Tooltip
+                                contentStyle={chartTheme.tooltipContentStyle}
+                                itemStyle={chartTheme.tooltipItemStyle}
+                                labelStyle={chartTheme.tooltipLabelStyle}
+                                cursor={{ fill: chartTheme.cursorFill }}
+                                labelFormatter={(_label, payload) =>
+                                  String(payload?.[0]?.payload?.fullName || _label)
+                                }
+                              />
+                              <Legend
+                                wrapperStyle={{
+                                  fontSize: '12px',
+                                  color: chartTheme.legendTextColor,
+                                  paddingTop: '8px',
+                                }}
+                              />
+                              <Bar
+                                dataKey="Contribution"
+                                name="Weighted Contribution"
+                                fill={chartTheme.seriesPrimary}
+                                radius={[4, 4, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="MaxWeight"
+                                name="Max Factor Weight"
+                                fill={chartTheme.seriesComparison}
+                                radius={[4, 4, 0, 0]}
+                              />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )

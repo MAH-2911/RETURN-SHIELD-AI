@@ -97,37 +97,39 @@ export function RiskIntelligencePage() {
             </div>
           </header>
 
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-surface-secondary border-b border-border">
-              <tr>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Risk Factor</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Weight</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Raw Score</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Contribution</th>
-                <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Evidence &amp; Refs</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-body-sm">
-              {feat.factors.map((f) => (
-                <tr key={f.factor_key}>
-                  <td className="px-gutter-lg py-gutter-md font-medium text-text-primary">{f.factor_name}</td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">{f.weight_percent}%</td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">
-                    {f.is_missing ? 'Missing (0)' : `${f.raw_factor_score} / 100`}
-                  </td>
-                  <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right font-medium">
-                    {f.weighted_contribution}
-                  </td>
-                  <td className="px-gutter-lg py-gutter-md text-text-secondary">
-                    {f.evidence_refs.length > 0 && (
-                      <span className="font-mono text-text-primary mr-2">{f.evidence_refs.join(', ')}</span>
-                    )}
-                    {f.evidence_summary}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-surface-secondary border-b border-border">
+                <tr>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Risk Factor</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Weight</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Raw Score</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase text-right">Contribution</th>
+                  <th className="px-gutter-lg py-gutter-sm text-label-sm font-label text-text-secondary uppercase">Evidence &amp; Refs</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border text-body-sm">
+                {feat.factors.map((f) => (
+                  <tr key={f.factor_key}>
+                    <td className="px-gutter-lg py-gutter-md font-medium text-text-primary">{f.factor_name}</td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">{f.weight_percent}%</td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right">
+                      {f.is_missing ? 'Missing (0)' : `${f.raw_factor_score} / 100`}
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md font-mono tabular-nums text-right font-medium">
+                      {f.weighted_contribution}
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md text-text-secondary">
+                      {f.evidence_refs.length > 0 && (
+                        <span className="font-mono text-text-primary mr-2">{f.evidence_refs.join(', ')}</span>
+                      )}
+                      {f.evidence_summary}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

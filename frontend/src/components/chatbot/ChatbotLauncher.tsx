@@ -23,7 +23,7 @@ export function ChatbotLauncher({
       style={{ bottom: `${bottomOffsetPx}px` }}
       aria-label={isOpen ? 'Minimize RETURN SHIELD AI Assistant' : 'Open RETURN SHIELD AI Assistant'}
       aria-expanded={isOpen}
-      className="no-print fixed right-4 sm:right-5 z-40 inline-flex items-center gap-2 rounded-full bg-sidebar text-on-sidebar border border-sidebar-border px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-lg hover:bg-primary hover:text-on-primary transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
+      className="no-print fixed right-4 sm:right-5 z-30 inline-flex items-center gap-2 rounded-full bg-sidebar text-on-sidebar border border-sidebar-border px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-lg hover:bg-primary hover:text-on-primary transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background"
     >
       <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-primary text-on-primary">
         {isOpen ? <X className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
