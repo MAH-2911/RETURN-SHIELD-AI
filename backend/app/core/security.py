@@ -7,7 +7,7 @@ from typing import Any
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
-from app.core.config import get_settings
+from app.core.config import get_effective_jwt_secret, get_settings
 
 # Argon2id is the default Type.ID in argon2-cffi PasswordHasher
 _ph = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)
@@ -40,9 +40,9 @@ def generate_six_digit_otp() -> str:
 
 
 def hash_otp(email_normalized: str, otp: str) -> str:
-    settings = get_settings()
+    secret_key, _ = get_effective_jwt_secret(get_settings())
     msg = f"password_reset_otp:{email_normalized.strip().lower()}:{otp.strip()}".encode("utf-8")
-    return hmac.new(settings.JWT_SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return hmac.new(secret_key.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
 
 def verify_otp_hash(email_normalized: str, otp: str, expected_hash: str) -> bool:
@@ -67,16 +67,18 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
 
 def create_access_token(data: dict[str, Any], expires_minutes: int | None = None) -> str:
     settings = get_settings()
+    secret_key, _ = get_effective_jwt_secret(settings)
     to_encode = data.copy()
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"iat": now, "exp": expire})
-    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    return jwt.encode(to_encode, secret_key, algorithm=settings.JWT_ALGORITHM)
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
     settings = get_settings()
-    return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    secret_key, _ = get_effective_jwt_secret(settings)
+    return jwt.decode(token, secret_key, algorithms=[settings.JWT_ALGORITHM])
 
 
 def resolve_access_status(user: dict[str, Any]) -> str:

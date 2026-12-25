@@ -28,7 +28,7 @@ from app.api.routes import (
     system,
     users,
 )
-from app.core.config import get_settings, resolve_runtime_config
+from app.core.config import get_effective_jwt_secret, get_settings, resolve_runtime_config
 from app.core.workflow import migrate_legacy_workflow_data
 from app.database.mongodb import ensure_indexes, mongo_manager
 from app.services.seed_service import ensure_delivery_agents, ensure_initial_admin, seed_database
@@ -78,6 +78,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    get_effective_jwt_secret(settings)
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,

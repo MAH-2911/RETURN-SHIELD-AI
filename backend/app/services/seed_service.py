@@ -102,34 +102,20 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "last_login": now - timedelta(days=1),
             "created_at": now - timedelta(days=210),
         },
-        {
-            "user_code": "USR-DLV-01",
-            "full_name": "Vikramjeet Verma",
-            "email": "delivery.pune01@returnshield.in",
-            "password_hash": hash_password("Delivery@1234"),
-            "role": "Delivery Agent",
-            "is_active": True,
-            "email_verified": True,
-            "access_status": "allowed",
-            "token_version": 0,
-            "last_login": None,
-            "created_at": now - timedelta(days=120),
-        },
-        {
-            "user_code": "USR-DLV-02",
-            "full_name": "Karan Deshmukh",
-            "email": "delivery.unverified@returnshield.in",
-            "password_hash": hash_password("Delivery@1234"),
-            "role": "Delivery Agent",
-            "is_active": True,
-            "email_verified": False,
-            "access_status": "allowed",
-            "token_version": 0,
-            "last_login": None,
-            "created_at": now - timedelta(days=90),
-        },
     ]
-    db["users"].insert_many(users)
+    # Preserve existing users and any administrator-updated employee emails/credentials
+    for user_doc in users:
+        existing_user = db["users"].find_one(
+            {"$or": [{"user_code": user_doc["user_code"]}, {"email": user_doc["email"]}]},
+            {"_id": 1},
+        )
+        if existing_user is None:
+            try:
+                db["users"].insert_one(user_doc)
+            except DuplicateKeyError:
+                pass
+    # Provision initial Delivery Agent solely from environment configuration when none exists
+    ensure_delivery_agents(db)
 
     # 2. Policies
     policies = [
@@ -191,49 +177,55 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "is_synthetic": True,
         },
     ]
-    db["policies"].insert_many(policies)
+    if db["policies"].count_documents({}) == 0:
+        db["policies"].insert_many(policies)
+    else:
+        for p in policies:
+            if db["policies"].find_one({"version": p["version"]}, {"_id": 1}) is None:
+                db["policies"].insert_one(p)
 
     # 3. Model Metadata
-    db["model_metadata"].insert_many([
-        {
-            "version": "rs-risk-ensemble-v2.14",
-            "model_type": "Weighted 5-Factor Heuristic + IsolationForest",
-            "dataset_version": "ds-synth-2026-12",
-            "evaluated_at": now - timedelta(days=4),
-            "is_active": True,
-            "synthetic_benchmark": {
-                "is_synthetic_only": True,
-                "note": "Evaluated strictly on synthetic benchmark data; NOT real-world production fraud accuracy.",
-                "precision_pct": 89.7,
-                "recall_pct": 92.9,
-                "f1_pct": 91.2,
-                "tp": 78,
-                "fn": 6,
-                "fp": 9,
-                "tn": 1412,
+    if db["model_metadata"].count_documents({}) == 0:
+        db["model_metadata"].insert_many([
+            {
+                "version": "rs-risk-ensemble-v2.14",
+                "model_type": "Weighted 5-Factor Heuristic + IsolationForest",
+                "dataset_version": "ds-synth-2026-12",
+                "evaluated_at": now - timedelta(days=4),
+                "is_active": True,
+                "synthetic_benchmark": {
+                    "is_synthetic_only": True,
+                    "note": "Evaluated strictly on synthetic benchmark data; NOT real-world production fraud accuracy.",
+                    "precision_pct": 89.7,
+                    "recall_pct": 92.9,
+                    "f1_pct": 91.2,
+                    "tp": 78,
+                    "fn": 6,
+                    "fp": 9,
+                    "tn": 1412,
+                },
+                "calibrated_probability_ready": False,
             },
-            "calibrated_probability_ready": False,
-        },
-        {
-            "version": "rs-risk-ensemble-v2.13",
-            "model_type": "Weighted 5-Factor Heuristic",
-            "dataset_version": "ds-synth-2026-10",
-            "evaluated_at": now - timedelta(days=56),
-            "is_active": False,
-            "synthetic_benchmark": {
-                "is_synthetic_only": True,
-                "note": "Archived synthetic benchmark.",
-                "precision_pct": 86.4,
-                "recall_pct": 91.5,
-                "f1_pct": 88.9,
-                "tp": 71,
-                "fn": 7,
-                "fp": 11,
-                "tn": 1390,
+            {
+                "version": "rs-risk-ensemble-v2.13",
+                "model_type": "Weighted 5-Factor Heuristic",
+                "dataset_version": "ds-synth-2026-10",
+                "evaluated_at": now - timedelta(days=56),
+                "is_active": False,
+                "synthetic_benchmark": {
+                    "is_synthetic_only": True,
+                    "note": "Archived synthetic benchmark.",
+                    "precision_pct": 86.4,
+                    "recall_pct": 91.5,
+                    "f1_pct": 88.9,
+                    "tp": 71,
+                    "fn": 7,
+                    "fp": 11,
+                    "tn": 1390,
+                },
+                "calibrated_probability_ready": False,
             },
-            "calibrated_probability_ready": False,
-        },
-    ])
+        ])
 
     # 4. Products (INR)
     products = [
@@ -246,7 +238,9 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
         {"sku": "EB-PRO2", "name": "Noise-Cancelling Earbuds Pro", "category": "Smartwatches & Audio", "price_inr": 5499.0, "weight_grams": 180.0, "return_window_days": 7, "is_high_value": False, "expected_ocr_tokens": ["EB-PRO2"], "is_synthetic": True},
         {"sku": "APPL-AIR", "name": "HEPA Smart Air Purifier", "category": "Home Appliances", "price_inr": 11990.0, "weight_grams": 4200.0, "return_window_days": 10, "is_high_value": True, "expected_ocr_tokens": ["APPL-AIR"], "is_synthetic": True},
     ]
-    db["products"].insert_many(products)
+    for p in products:
+        if db["products"].find_one({"sku": p["sku"]}, {"_id": 1}) is None:
+            db["products"].insert_one(p)
     catalog_dir = Path(settings.CATALOG_IMG_DIR)
     for p in products:
         ensure_catalog_reference_image(catalog_dir, p["sku"], p["name"], p["expected_ocr_tokens"])
@@ -266,7 +260,9 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
         {"customer_id": "CUST-2318", "full_name": "Vikash Singh", "email": "vikash.s@example.in", "phone_masked": "+91-97XXXX6128", "city": "Jaipur", "pin_code": "302019", "address_line": "Vaishali Nagar", "upi_verified": True, "device_ids": ["DEV-88412"], "ip_addresses": ["49.36.112.44"], "created_at": now - timedelta(days=120), "is_synthetic": True},
         {"customer_id": "CUST-2410", "full_name": "Tanvi Kulkarni", "email": "tanvi.k@example.in", "phone_masked": "+91-98XXXX7788", "city": "Pune", "pin_code": "411004", "address_line": "Deccan Gymkhana", "upi_verified": True, "device_ids": ["DEV-91002"], "ip_addresses": ["103.55.10.4"], "created_at": now - timedelta(days=25), "is_synthetic": True},
     ]
-    db["customers"].insert_many(customers)
+    for cust_doc in customers:
+        if db["customers"].find_one({"customer_id": cust_doc["customer_id"]}, {"_id": 1}) is None:
+            db["customers"].insert_one(cust_doc)
 
     # 6. Orders (enough history per customer for Isolation Forest + 1 insufficient-history customer CUST-2410)
     orders: list[dict[str, Any]] = []
@@ -332,15 +328,18 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
     add_order("CUST-2410", "EB-PRO2", 6, 4, 5499.0, 180.0, "ORD-9150")
     add_order("CUST-2410", "SHOE-RUN9", 18, 15, 3499.0, 740.0)
 
-    db["orders"].insert_many(orders)
+    for ord_doc in orders:
+        if db["orders"].find_one({"order_id": ord_doc["order_id"]}, {"_id": 1}) is None:
+            db["orders"].insert_one(ord_doc)
 
     # 7. Explicit fraud relationships
-    db["fraud_relationships"].insert_many([
-        {"source_id": "CUST-1048", "target_id": "DEV-44109", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #14", "notes": "Auth log within 14d", "is_synthetic": True},
-        {"source_id": "CUST-1402", "target_id": "DEV-44109", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #14", "notes": "Prior confirmed fraud account", "is_synthetic": True},
-        {"source_id": "CUST-2219", "target_id": "DEV-88412", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #2", "notes": "Shared mobile device", "is_synthetic": True},
-        {"source_id": "CUST-2318", "target_id": "DEV-88412", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #2", "notes": "Shared mobile device", "is_synthetic": True},
-    ])
+    if db["fraud_relationships"].count_documents({}) == 0:
+        db["fraud_relationships"].insert_many([
+            {"source_id": "CUST-1048", "target_id": "DEV-44109", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #14", "notes": "Auth log within 14d", "is_synthetic": True},
+            {"source_id": "CUST-1402", "target_id": "DEV-44109", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #14", "notes": "Prior confirmed fraud account", "is_synthetic": True},
+            {"source_id": "CUST-2219", "target_id": "DEV-88412", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #2", "notes": "Shared mobile device", "is_synthetic": True},
+            {"source_id": "CUST-2318", "target_id": "DEV-88412", "relation_type": "SHARED_DEVICE", "cluster_id": "Cluster #2", "notes": "Shared mobile device", "is_synthetic": True},
+        ])
 
     # 8. Seed Return Claims
     claims_seed = [
@@ -555,7 +554,9 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
                 "is_synthetic": True,
             })
 
-    db["return_claims"].insert_many(claims_seed)
+    for clm in claims_seed:
+        if db["return_claims"].find_one({"claim_id": clm["claim_id"]}, {"_id": 1}) is None:
+            db["return_claims"].insert_one(clm)
 
     # 9. Generate real image evidence files on disk and analyze via CV pipeline
     upload_dir = Path(settings.UPLOAD_DIR)
@@ -566,6 +567,8 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
         ("EVD-2068-01", "CLM-2068", "SHOE-RUN9", "match", "clm2068_shoes_return.png", False),
     ]
     for ev_id, clm_id, sku, variant, fname, mismatch_tag in evidence_specs:
+        if db["evidence"].find_one({"evidence_id": ev_id}, {"_id": 1}) is not None:
+            continue
         fpath = _create_synthetic_evidence_image(upload_dir / fname, f"{clm_id} {sku}", variant=variant)
         ref_path = catalog_dir / f"{sku}_ref.png"
         cv_analysis = analyze_image_evidence(fpath, reference_path=ref_path, enable_ocr=True)
@@ -585,9 +588,11 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "is_synthetic": True,
         })
 
-    # 10. Execute full 7-agent orchestrator on active showcase claims
+    # 10. Execute full 7-agent orchestrator on active showcase claims (idempotent on partial DBs)
     for clm_doc in claims_seed:
         cid = clm_doc["claim_id"]
+        if db["investigations"].find_one({"claim_id": cid}, {"_id": 1}) is not None:
+            continue
         orig_status = clm_doc["status"]
         run_full_investigation(
             db,
@@ -614,44 +619,45 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             )
 
     # 11. Seed historical supervisor decisions & operational delivery feedback
-    db["delivery_feedback"].insert_many([
-        {
-            "feedback_id": "DFB-2068-01",
-            "claim_id": "CLM-2068",
-            "delivery_agent_id": "USR-DLV-01",
-            "delivery_agent_name": "Vikramjeet Verma",
-            "inspection_status": "Item Condition Verified",
-            "product_condition": "Intact / Unused",
-            "packaging_condition": "Factory Sealed",
-            "tampering_or_usage_flag": "None",
-            "observations": "Shoe box factory seal intact; returned size UK 9 verified.",
-            "evidence_ids": [],
-            "remarks": "Clean doorstep return intake.",
-            "is_active": True,
-            "version": 1,
-            "is_update": False,
-            "submitted_at": now - timedelta(hours=4),
-            "updated_at": now - timedelta(hours=4),
-        },
-        {
-            "feedback_id": "DFB-1640-01",
-            "claim_id": "CLM-1640",
-            "delivery_agent_id": "USR-DLV-01",
-            "delivery_agent_name": "Vikramjeet Verma",
-            "inspection_status": "Mismatch / Missing Suspected",
-            "product_condition": "Missing Parts / Empty",
-            "packaging_condition": "Opened / Resealed",
-            "tampering_or_usage_flag": "Tampered Seal",
-            "observations": "Outer carton resealed with non-OEM tape; empty internal tray.",
-            "evidence_ids": [],
-            "remarks": "Flagged at Pune intake hub.",
-            "is_active": True,
-            "version": 1,
-            "is_update": False,
-            "submitted_at": now - timedelta(days=57),
-            "updated_at": now - timedelta(days=57),
-        },
-    ])
+    if db["delivery_feedback"].count_documents({}) == 0:
+        db["delivery_feedback"].insert_many([
+            {
+                "feedback_id": "DFB-2068-01",
+                "claim_id": "CLM-2068",
+                "delivery_agent_id": "USR-DLV-01",
+                "delivery_agent_name": "Vikramjeet Verma",
+                "inspection_status": "Item Condition Verified",
+                "product_condition": "Intact / Unused",
+                "packaging_condition": "Factory Sealed",
+                "tampering_or_usage_flag": "None",
+                "observations": "Shoe box factory seal intact; returned size UK 9 verified.",
+                "evidence_ids": [],
+                "remarks": "Clean doorstep return intake.",
+                "is_active": True,
+                "version": 1,
+                "is_update": False,
+                "submitted_at": now - timedelta(hours=4),
+                "updated_at": now - timedelta(hours=4),
+            },
+            {
+                "feedback_id": "DFB-1640-01",
+                "claim_id": "CLM-1640",
+                "delivery_agent_id": "USR-DLV-01",
+                "delivery_agent_name": "Vikramjeet Verma",
+                "inspection_status": "Mismatch / Missing Suspected",
+                "product_condition": "Missing Parts / Empty",
+                "packaging_condition": "Opened / Resealed",
+                "tampering_or_usage_flag": "Tampered Seal",
+                "observations": "Outer carton resealed with non-OEM tape; empty internal tray.",
+                "evidence_ids": [],
+                "remarks": "Flagged at Pune intake hub.",
+                "is_active": True,
+                "version": 1,
+                "is_update": False,
+                "submitted_at": now - timedelta(days=57),
+                "updated_at": now - timedelta(days=57),
+            },
+        ])
     seed_decisions = [
         {
             "decision_id": "DEC-2068-01",
@@ -688,8 +694,10 @@ def seed_database(db: Database, force_reset: bool = False) -> dict[str, Any]:
             "is_synthetic": True,
         },
     ]
-    db["supervisor_decisions"].insert_many([dict(d) for d in seed_decisions])
-    db["analyst_decisions"].insert_many([dict(d) for d in seed_decisions])
+    if db["supervisor_decisions"].count_documents({}) == 0:
+        db["supervisor_decisions"].insert_many([dict(d) for d in seed_decisions])
+    if db["analyst_decisions"].count_documents({}) == 0:
+        db["analyst_decisions"].insert_many([dict(d) for d in seed_decisions])
     migrate_legacy_workflow_data(db)
 
     record_audit_event(
@@ -778,44 +786,58 @@ def ensure_initial_admin(db: Database) -> dict[str, Any]:
 
 
 def ensure_delivery_agents(db: Database) -> dict[str, Any]:
-    """Ensure baseline Delivery Agent records exist without altering existing claims or users."""
+    """
+    Create the initial Delivery Agent user once from DELIVERY_AGENT_* environment variables
+    only when no Delivery Agent record exists. Never overwrites existing emails, passwords,
+    verification flags, preferences, or claim assignments.
+    """
     if db["users"].count_documents({"role": "Delivery Agent"}) > 0:
         return {"created": False, "reason": "Delivery Agent records already exist"}
 
+    settings = get_settings()
+    dlv_name = (settings.DELIVERY_AGENT_NAME or "Return Shield Delivery Agent").strip()
+    dlv_email = (settings.DELIVERY_AGENT_EMAIL or "").strip().lower()
+    dlv_password = settings.DELIVERY_AGENT_PASSWORD or ""
+
+    if not dlv_email or not dlv_password or "@" not in dlv_email:
+        return {"created": False, "reason": "DELIVERY_AGENT_* environment variables not configured"}
+
+    existing_conflict = db["users"].find_one(
+        {"$or": [{"user_code": "USR-DLV-01"}, {"email": dlv_email}]},
+        {"_id": 1, "user_code": 1},
+    )
+    if existing_conflict is not None:
+        return {
+            "created": False,
+            "reason": "Delivery Agent user_code or email already exists",
+            "user_code": existing_conflict.get("user_code"),
+        }
+
     now = datetime.now(timezone.utc)
-    agents = [
-        {
-            "user_code": "USR-DLV-01",
-            "full_name": "Vikramjeet Verma",
-            "email": "delivery.pune01@returnshield.in",
-            "password_hash": hash_password("Delivery@1234"),
-            "role": "Delivery Agent",
-            "is_active": True,
-            "email_verified": True,
-            "access_status": "allowed",
-            "token_version": 0,
-            "last_login": None,
-            "created_at": now,
-        },
-        {
-            "user_code": "USR-DLV-02",
-            "full_name": "Karan Deshmukh",
-            "email": "delivery.unverified@returnshield.in",
-            "password_hash": hash_password("Delivery@1234"),
-            "role": "Delivery Agent",
-            "is_active": True,
-            "email_verified": False,
-            "access_status": "allowed",
-            "token_version": 0,
-            "last_login": None,
-            "created_at": now,
-        },
-    ]
-    created_codes = []
-    for ag in agents:
-        try:
-            db["users"].insert_one(ag)
-            created_codes.append(ag["user_code"])
-        except DuplicateKeyError:
-            pass
-    return {"created": bool(created_codes), "user_codes": created_codes}
+    doc = {
+        "user_code": "USR-DLV-01",
+        "full_name": dlv_name,
+        "email": dlv_email,
+        "password_hash": hash_password(dlv_password),
+        "role": "Delivery Agent",
+        "is_active": True,
+        "email_verified": True,
+        "access_status": "allowed",
+        "token_version": 0,
+        "last_login": None,
+        "created_at": now,
+    }
+    try:
+        db["users"].insert_one(doc)
+    except DuplicateKeyError:
+        return {"created": False, "reason": "Delivery Agent record already exists"}
+
+    record_audit_event(
+        db,
+        actor_id="USR-DLV-01",
+        actor_email=dlv_email,
+        event_type="DELIVERY_AGENT_INITIALIZED",
+        record_ref="USR-DLV-01",
+        details={"role": "Delivery Agent"},
+    )
+    return {"created": True, "user_codes": ["USR-DLV-01"]}

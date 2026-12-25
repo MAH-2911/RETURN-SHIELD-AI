@@ -1,4 +1,5 @@
 from datetime import datetime
+import os
 from typing import Any
 from bson import ObjectId
 from pymongo import MongoClient, ASCENDING, DESCENDING, TEXT
@@ -51,6 +52,14 @@ class MongoManager:
         settings = get_settings()
         target_uri = uri or settings.MONGODB_URI
         target_db = db_name or settings.MONGODB_DB_NAME
+        if (
+            (settings.APP_ENV or "").strip().lower() == "test"
+            or bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        ) and (target_db or "").strip().lower() == "return_shield_ai":
+            raise RuntimeError(
+                "Test runtime refused connection to operational database 'return_shield_ai'. "
+                "Use isolated 'return_shield_ai_test' instead."
+            )
         if self.client is None:
             self.client = MongoClient(
                 target_uri,

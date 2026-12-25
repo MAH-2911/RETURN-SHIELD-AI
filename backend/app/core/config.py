@@ -1,11 +1,43 @@
-from pathlib import Path
 from functools import lru_cache
+import hashlib
+import logging
+import os
+from pathlib import Path
+import secrets
 from typing import Any
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
+_CONFIG_LOGGER = logging.getLogger("return_shield_ai.config")
+_DEV_ENVS = {"development", "dev", "local", "test"}
+_KNOWN_WEAK_SECRET_HASHES = {
+    hashlib.sha256(b"dev-return-shield-ai-secret-key-change-in-production-64ch").hexdigest(),
+    hashlib.sha256(b"dev-docker-change-me-in-prod").hexdigest(),
+    hashlib.sha256(b"changeme").hexdigest(),
+    hashlib.sha256(b"secret").hexdigest(),
+    hashlib.sha256(b"password").hexdigest(),
+}
+# Ephemeral process-local signing secret used ONLY when explicit dev/test mode omits JWT_SECRET_KEY
+_PROCESS_DEV_FALLBACK_KEY = secrets.token_hex(32)
+
+
+def validate_jwt_secret_value(raw_secret: str | None) -> str | None:
+    """Return None if strong (>=256-bit length & entropy), else a non-secret failure reason."""
+    clean = (raw_secret or "").strip()
+    if not clean:
+        return "JWT_SECRET_KEY is missing or empty."
+    low = clean.lower()
+    if low.startswith(("dev-", "change_me", "changeme", "your_", "<")) or "placeholder" in low:
+        return "JWT_SECRET_KEY uses a development fallback or placeholder pattern."
+    if hashlib.sha256(clean.encode("utf-8")).hexdigest() in _KNOWN_WEAK_SECRET_HASHES:
+        return "JWT_SECRET_KEY matches a known insecure development default."
+    if len(clean) < 32:
+        return "JWT_SECRET_KEY must be at least 32 characters (256-bit recommended)."
+    if len(set(clean)) < 10:
+        return "JWT_SECRET_KEY lacks sufficient character diversity/entropy."
+    return None
 
 
 class Settings(BaseSettings):
@@ -21,7 +53,7 @@ class Settings(BaseSettings):
     )
     MONGODB_TEST_DB_NAME: str = "return_shield_ai_test"
 
-    JWT_SECRET_KEY: str = "dev-return-shield-ai-secret-key-change-in-production-64ch"
+    JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
 
@@ -48,6 +80,9 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     SMTP_TIMEOUT_SECONDS: float = 15.0
     SMTP_MAX_RETRIES: int = 2
+    ALLOW_LIVE_SMTP_IN_TESTS: bool = False
+    LIVE_SMTP_CONFIRMATION: str = ""
+    LIVE_SMTP_TEST_RECIPIENT_ALLOWLIST: str = ""
 
     # Optional explicit path to Tesseract OCR executable (auto-discovered if blank)
     TESSERACT_CMD: str = ""
@@ -56,6 +91,11 @@ class Settings(BaseSettings):
     ADMIN_NAME: str = ""
     ADMIN_EMAIL: str = ""
     ADMIN_PASSWORD: str = ""
+
+    # Initial Delivery Agent account (configured via environment variables, never hardcoded)
+    DELIVERY_AGENT_NAME: str = ""
+    DELIVERY_AGENT_EMAIL: str = ""
+    DELIVERY_AGENT_PASSWORD: str = ""
 
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 240
 
@@ -82,6 +122,46 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @model_validator(mode="after")
+    def _validate_jwt_configuration(self) -> "Settings":
+        env_norm = (self.APP_ENV or "development").strip().lower()
+        reason = validate_jwt_secret_value(self.JWT_SECRET_KEY)
+        if env_norm not in _DEV_ENVS:
+            if reason is not None:
+                raise ValueError(
+                    f"Unsafe JWT configuration for APP_ENV='{self.APP_ENV}': {reason} "
+                    "Set a strong random >=32-character JWT_SECRET_KEY in environment/.env."
+                )
+        elif reason is not None:
+            _CONFIG_LOGGER.warning(
+                "Using ephemeral process-local JWT fallback for APP_ENV='%s' (%s). "
+                "Configure a strong random JWT_SECRET_KEY in .env before non-local deployment.",
+                self.APP_ENV,
+                reason,
+            )
+
+        is_test_runtime = env_norm == "test" or bool(os.environ.get("PYTEST_CURRENT_TEST"))
+        if is_test_runtime:
+            if (self.MONGODB_DB_NAME or "").strip().lower() == "return_shield_ai":
+                raise ValueError(
+                    "Automated tests are strictly prohibited from targeting operational database 'return_shield_ai'."
+                )
+            live_opt_in = (
+                bool(self.ALLOW_LIVE_SMTP_IN_TESTS)
+                and (self.LIVE_SMTP_CONFIRMATION or "").strip() == "CONFIRM_LIVE_SMTP_TEST"
+                and bool((self.LIVE_SMTP_TEST_RECIPIENT_ALLOWLIST or "").strip())
+            )
+            host_clean = (self.SMTP_HOST or "").strip().lower()
+            safe_test_hosts = {"", "smtp.test.local", "smtp.mock.local", "localhost", "127.0.0.1"}
+            if not live_opt_in and host_clean not in safe_test_hosts:
+                self.SMTP_HOST = "smtp.test.local"
+                self.SMTP_PORT = 587
+                self.SMTP_USERNAME = "test-sender@example.com"
+                self.SMTP_PASSWORD = "TestMockPassword16!"
+                self.SMTP_FROM_EMAIL = "test-sender@example.com"
+                self.SMTP_USE_TLS = True
+        return self
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
@@ -90,6 +170,20 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def get_effective_jwt_secret(settings: Settings | None = None) -> tuple[str, bool]:
+    """Return `(signing_secret, is_using_dev_fallback)` without ever logging secrets."""
+    cfg = settings or get_settings()
+    env_norm = (cfg.APP_ENV or "development").strip().lower()
+    reason = validate_jwt_secret_value(cfg.JWT_SECRET_KEY)
+    if reason is None:
+        return cfg.JWT_SECRET_KEY.strip(), False
+    if env_norm not in _DEV_ENVS:
+        raise ValueError(
+            f"Unsafe JWT configuration for APP_ENV='{cfg.APP_ENV}': {reason}"
+        )
+    return _PROCESS_DEV_FALLBACK_KEY, True
 
 
 def resolve_runtime_config(db: Any | None = None) -> dict[str, Any]:

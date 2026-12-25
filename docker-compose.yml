@@ -23,7 +23,7 @@ services:
     environment:
       MONGODB_URI: mongodb://mongodb:27017
       MONGODB_DB_NAME: return_shield_ai
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-docker-change-me-in-prod}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       ADMIN_NAME: ${ADMIN_NAME:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}

@@ -1,12 +1,27 @@
 import hashlib
 import json
+import threading
+import time
 from datetime import datetime, timezone
 from typing import Any
 from pymongo import DESCENDING
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 
 GENESIS_HASH = "0" * 64
+_AUDIT_LOCKS_MUTEX = threading.Lock()
+_AUDIT_LOCKS: dict[tuple[int, str], threading.RLock] = {}
+
+
+def _get_audit_lock(db: Database) -> threading.RLock:
+    key = (id(db.client), db.name)
+    with _AUDIT_LOCKS_MUTEX:
+        lock = _AUDIT_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _AUDIT_LOCKS[key] = lock
+        return lock
 
 
 def _compute_entry_hash(
@@ -42,37 +57,46 @@ def record_audit_event(
     is_synthetic: bool = False,
 ) -> dict[str, Any]:
     col = db["audit_logs"]
-    last_entry = col.find_one(sort=[("sequence", DESCENDING)])
-    next_seq = (last_entry["sequence"] + 1) if last_entry else 1
-    prev_hash = last_entry["entry_hash"] if last_entry else GENESIS_HASH
-    ts = datetime.now(timezone.utc)
-    ts_iso = ts.isoformat()
     clean_details = details or {}
-    entry_hash = _compute_entry_hash(
-        sequence=next_seq,
-        timestamp_iso=ts_iso,
-        actor_id=actor_id,
-        event_type=event_type,
-        record_ref=record_ref,
-        details=clean_details,
-        prev_hash=prev_hash,
-    )
-    doc = {
-        "sequence": next_seq,
-        "timestamp": ts,
-        "timestamp_iso": ts_iso,
-        "actor_id": actor_id,
-        "actor_email": actor_email,
-        "event_type": event_type,
-        "record_ref": record_ref,
-        "details": clean_details,
-        "prev_hash": prev_hash,
-        "entry_hash": entry_hash,
-        "digest_short": f"sha256:{entry_hash[:6]}...{entry_hash[-4:]}",
-        "is_synthetic": is_synthetic,
-    }
-    col.insert_one(doc)
-    return doc
+    lock = _get_audit_lock(db)
+    with lock:
+        last_exc: Exception | None = None
+        for attempt in range(1, 26):
+            last_entry = col.find_one(sort=[("sequence", DESCENDING)])
+            next_seq = (last_entry["sequence"] + 1) if last_entry else 1
+            prev_hash = last_entry["entry_hash"] if last_entry else GENESIS_HASH
+            ts = datetime.now(timezone.utc)
+            ts_iso = ts.isoformat()
+            entry_hash = _compute_entry_hash(
+                sequence=next_seq,
+                timestamp_iso=ts_iso,
+                actor_id=actor_id,
+                event_type=event_type,
+                record_ref=record_ref,
+                details=clean_details,
+                prev_hash=prev_hash,
+            )
+            doc = {
+                "sequence": next_seq,
+                "timestamp": ts,
+                "timestamp_iso": ts_iso,
+                "actor_id": actor_id,
+                "actor_email": actor_email,
+                "event_type": event_type,
+                "record_ref": record_ref,
+                "details": clean_details,
+                "prev_hash": prev_hash,
+                "entry_hash": entry_hash,
+                "digest_short": f"sha256:{entry_hash[:6]}...{entry_hash[-4:]}",
+                "is_synthetic": is_synthetic,
+            }
+            try:
+                col.insert_one(doc)
+                return doc
+            except DuplicateKeyError as exc:
+                last_exc = exc
+                time.sleep(min(0.002 * attempt, 0.04))
+        raise last_exc or RuntimeError("Failed to allocate unique audit log sequence number.")
 
 
 def verify_audit_chain(db: Database) -> dict[str, Any]:

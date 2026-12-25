@@ -25,11 +25,15 @@ def authenticate_token_user(token: str, db: Database) -> dict[str, Any]:
             detail="Invalid or expired authentication token.",
         )
 
-    email = payload.get("email")
-    if not email:
+    user_code = str(payload.get("user_code") or "").strip()
+    email = str(payload.get("email") or "").strip().lower()
+    if not user_code and not email:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed token.")
 
-    user = db["users"].find_one({"email": email})
+    # Resolve canonically by immutable user_code so stale JWT email claims never supersede MongoDB.
+    user = db["users"].find_one({"user_code": user_code}) if user_code else None
+    if user is None and not user_code and email:
+        user = db["users"].find_one({"email": email})
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
