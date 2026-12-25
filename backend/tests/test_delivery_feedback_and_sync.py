@@ -6,7 +6,7 @@ from PIL import Image
 import pytest
 from app.audit.logger import verify_audit_chain
 from app.core.workflow import migrate_delivery_feedback_uniqueness
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _make_png_bytes(color=(190, 140, 110)) -> bytes:
@@ -69,7 +69,7 @@ def _create_assigned_claim(client, hdr, reason="Sealed package return claim test
 
 def test_duplicate_feedback_blocked_409_and_concurrent_race_safe(client, test_db):
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
 
     clm = _create_assigned_claim(client, analyst_hdr)
@@ -301,7 +301,7 @@ def test_sse_stream_authentication(client):
     assert "text/event-stream" in resp.headers.get("content-type", "")
     assert "event: connected" in resp.text
 
-    dlv_login = client.post("/api/v1/auth/login", json={"email": "delivery.pune01@returnshield.in", "password": "Delivery@1234"})
+    dlv_login = client.post("/api/v1/auth/login", json={"email": TEST_DELIVERY_EMAIL, "password": TEST_DELIVERY_PASSWORD})
     assert dlv_login.status_code == 200
     dlv_resp = client.get(f"/api/v1/events/stream?token={dlv_login.json()['access_token']}&once=true")
     assert dlv_resp.status_code == 200

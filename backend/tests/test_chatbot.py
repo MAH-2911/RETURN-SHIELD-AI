@@ -4,7 +4,7 @@ import json
 from docx import Document as DocxDocument
 import httpx
 from reportlab.pdfgen import canvas
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _make_sample_pdf_bytes(text: str) -> bytes:
@@ -52,7 +52,7 @@ def test_chatbot_knowledge_rbac_and_secret_rejection(client, test_db, monkeypatc
     admin_hdr = auth_headers(client, strict_email, strict_pw)
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
     sys_admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
 
     try:
@@ -158,7 +158,7 @@ def test_chatbot_conversation_ownership_rbac_rag_injection_and_failures(client, 
 
         analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
         sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-        dlv1_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+        dlv1_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
         # Assign CLM-2085 to USR-DLV-01 and create another claim assigned to USR-DLV-02
         c2085 = test_db["return_claims"].find_one({"claim_id": "CLM-2085"})

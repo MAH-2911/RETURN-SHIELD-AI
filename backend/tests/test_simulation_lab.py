@@ -2,14 +2,14 @@ from unittest.mock import patch
 from app.agents.ag07_explanation import StructuredExplanationOut
 from app.audit.logger import verify_audit_chain
 from app.services import simulation_service
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def test_simulation_crud_validation_execution_ai_and_fallback(client, test_db, monkeypatch):
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     rhea_hdr = auth_headers(client, "rhea.kulkarni@returnshield.in", "Analyst@1234")
     admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # Baseline counts of operational collections to prove zero contamination
     baseline_counts = {

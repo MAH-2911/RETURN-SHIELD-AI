@@ -130,6 +130,20 @@ def _store_verified_inspection_image(
         dest_path.unlink(missing_ok=True)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid image file: {exc}")
 
+    # Block Delivery Agents from re-uploading identical image bytes previously submitted by customer/analyst on this claim
+    prior_same_bytes = db["evidence"].find_one({
+        "claim_id": claim_id,
+        "sha256": analysis["sha256"],
+        "uploaded_by_role": {"$ne": "Delivery Agent"},
+        "evidence_category": {"$ne": "delivery_inspection_evidence"},
+    })
+    if prior_same_bytes is not None:
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image matches previously uploaded customer/analyst evidence and cannot be reused as independent Delivery Agent inspection evidence.",
+        )
+
     duplicate_matches = find_duplicate_evidence(
         db,
         claim_id=claim_id,

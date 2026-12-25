@@ -162,6 +162,14 @@ def verify_employee_email(payload: VerifyEmailRequest, db: Database = Depends(ge
         {"user_code": user_code, "email": target_email},
         {"$set": {"email_verified": True, "email_verified_at": now}},
     )
+    db["email_deliveries"].update_many(
+        {
+            "recipient_agent_id": user_code,
+            "dedup_active": True,
+            "recipient_email": {"$ne": target_email},
+        },
+        {"$set": {"dedup_active": False}},
+    )
 
     record_audit_event(
         db,

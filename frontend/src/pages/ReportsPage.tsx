@@ -25,30 +25,73 @@ interface ReportResponse {
   disclaimer: string
 }
 
-const DELIVERY_STATUS_META: Record<
-  EmailDeliveryStatus,
-  { label: string; badgeClass: string; Icon: typeof CheckCircle2 }
-> = {
-  sent: {
-    label: 'Email Sent',
-    badgeClass: 'bg-risk-low-bg text-risk-low-text border border-border',
-    Icon: CheckCircle2,
-  },
-  pending: {
-    label: 'Email Pending',
+function resolveDeliveryBadge(
+  statusVal: EmailDeliveryStatus | undefined,
+  deliveryState: string | undefined,
+  inboxVerified: boolean | undefined,
+): { label: string; badgeClass: string; Icon: typeof CheckCircle2 } {
+  const state = (deliveryState || '').toUpperCase()
+  if (state === 'DELIVERED' && inboxVerified) {
+    return {
+      label: 'Delivered (Verified)',
+      badgeClass: 'bg-risk-low-bg text-risk-low-text border border-border',
+      Icon: CheckCircle2,
+    }
+  }
+  if (state === 'SMTP_ACCEPTED' || statusVal === 'sent') {
+    return {
+      label: 'SMTP Accepted · Inbox Unverified',
+      badgeClass: 'bg-risk-medium-bg text-risk-medium-text border border-border',
+      Icon: Mail,
+    }
+  }
+  if (state === 'DEFERRED') {
+    return {
+      label: 'Deferred (4xx)',
+      badgeClass: 'bg-risk-medium-bg text-risk-medium-text border border-border',
+      Icon: Clock,
+    }
+  }
+  if (state === 'BOUNCED') {
+    return {
+      label: 'Bounced',
+      badgeClass: 'bg-risk-critical-bg text-risk-critical-text border border-border',
+      Icon: AlertTriangle,
+    }
+  }
+  if (state === 'REJECTED') {
+    return {
+      label: 'Rejected by SMTP',
+      badgeClass: 'bg-risk-critical-bg text-risk-critical-text border border-border',
+      Icon: AlertTriangle,
+    }
+  }
+  if (statusVal === 'recipient_not_assigned') {
+    return {
+      label: 'Recipient Not Assigned',
+      badgeClass: 'bg-surface-secondary text-text-secondary border border-border',
+      Icon: UserX,
+    }
+  }
+  if (state === 'FAILED' || statusVal === 'failed') {
+    return {
+      label: 'Email Failed',
+      badgeClass: 'bg-risk-critical-bg text-risk-critical-text border border-border',
+      Icon: AlertTriangle,
+    }
+  }
+  if (state === 'DISPATCHING') {
+    return {
+      label: 'Dispatching',
+      badgeClass: 'bg-risk-medium-bg text-risk-medium-text border border-border',
+      Icon: Clock,
+    }
+  }
+  return {
+    label: state === 'QUEUED' || statusVal === 'pending' ? 'Email Pending (Queued)' : (state || 'Unknown'),
     badgeClass: 'bg-risk-medium-bg text-risk-medium-text border border-border',
     Icon: Clock,
-  },
-  failed: {
-    label: 'Email Failed',
-    badgeClass: 'bg-risk-critical-bg text-risk-critical-text border border-border',
-    Icon: AlertTriangle,
-  },
-  recipient_not_assigned: {
-    label: 'Recipient Not Assigned',
-    badgeClass: 'bg-surface-secondary text-text-secondary border border-border',
-    Icon: UserX,
-  },
+  }
 }
 
 const SUPERVISOR_OR_ADMIN_ROLES = new Set([
@@ -142,8 +185,19 @@ export function ReportsPage() {
 
   const delivery = report?.email_delivery
   const deliveryStatus: EmailDeliveryStatus = delivery?.status || 'pending'
-  const statusMeta = DELIVERY_STATUS_META[deliveryStatus]
+  const statusMeta = resolveDeliveryBadge(
+    deliveryStatus,
+    delivery?.delivery_state,
+    delivery?.inbox_delivery_verified,
+  )
   const StatusIcon = statusMeta.Icon
+  const assignMeta = delivery?.assignment_notification
+    ? resolveDeliveryBadge(
+        delivery.assignment_notification.status,
+        delivery.assignment_notification.delivery_state,
+        delivery.assignment_notification.inbox_delivery_verified,
+      )
+    : null
 
   return (
     <>
@@ -249,50 +303,113 @@ export function ReportsPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md text-body-sm">
               <div>
-                <div className="text-label-sm font-label text-text-secondary uppercase">Assigned Delivery Agent</div>
+                <div className="text-label-sm font-label text-text-secondary uppercase">Current Canonical Recipient</div>
                 <div className="text-text-primary font-medium mt-0.5">
                   {delivery?.recipient_name
                     ? `${delivery.recipient_name} (${delivery.recipient_agent_id})`
                     : 'Not Assigned'}
                 </div>
-                {canManageDeliveryEmail && delivery?.recipient_email && (
-                  <div className="font-mono text-mono-sm text-text-secondary">{delivery.recipient_email}</div>
+                {(delivery?.recipient_email || delivery?.masked_recipient_email) && (
+                  <div className="font-mono text-mono-sm text-text-secondary">
+                    {canManageDeliveryEmail
+                      ? delivery?.recipient_email || delivery?.masked_recipient_email
+                      : delivery?.masked_recipient_email}
+                  </div>
                 )}
               </div>
 
               <div>
-                <div className="text-label-sm font-label text-text-secondary uppercase">Last Successful Delivery</div>
+                <div className="text-label-sm font-label text-text-secondary uppercase">Investigation Report Email</div>
                 <div className="text-text-primary tabular-nums mt-0.5">
-                  {delivery?.sent_at ? formatDateTimeIST(delivery.sent_at) : 'Not delivered yet'}
+                  {delivery?.sent_at ? formatDateTimeIST(delivery.sent_at) : 'Not dispatched yet'}
+                </div>
+                <div className="text-[11px] text-text-secondary mt-0.5">
+                  State: <span className="font-mono">{delivery?.delivery_state || 'QUEUED'}</span>
+                  {delivery?.smtp_code ? ` (${delivery.smtp_code})` : ''} · Inbox Verified:{' '}
+                  <span className="font-mono">{delivery?.inbox_delivery_verified ? 'VERIFIED' : 'NOT VERIFIED'}</span>
                 </div>
               </div>
 
               <div>
-                <div className="text-label-sm font-label text-text-secondary uppercase">Report Version &amp; Scope</div>
+                <div className="text-label-sm font-label text-text-secondary uppercase">Report Version &amp; Telemetry</div>
                 <div className="font-mono text-mono-sm text-text-secondary mt-0.5">
-                  {delivery?.current_report_version || delivery?.report_version || report.report_id} · Operational Copy Only
+                  {delivery?.current_report_version || delivery?.report_version || report.report_id} · Operational Copy
                   {typeof delivery?.attempt_count === 'number' && delivery.attempt_count > 0
                     ? ` · Attempts: ${delivery.attempt_count}`
                     : ''}
                 </div>
+                {(delivery?.provider_queue_id || delivery?.provider_message_id || delivery?.last_retry_at) && (
+                  <div className="font-mono text-[11px] text-text-secondary mt-0.5 break-all">
+                    {delivery?.provider_queue_id || delivery?.provider_message_id
+                      ? `Queue/Msg: ${delivery.provider_queue_id || delivery.provider_message_id}`
+                      : ''}
+                    {delivery?.last_retry_at ? ` · Last Retry: ${formatDateTimeIST(delivery.last_retry_at)}` : ''}
+                  </div>
+                )}
               </div>
             </div>
 
+            {delivery?.status === 'sent' && !delivery?.inbox_delivery_verified && (
+              <div className="p-gutter-sm rounded-xs bg-risk-medium-bg/40 border border-border text-[12px] text-text-primary">
+                <strong>Report Email — SMTP Relay Accepted Only:</strong>{' '}
+                {delivery.smtp_response || 'Accepted by Gmail SMTP relay (250 OK).'} Inbox placement vs Spam/Promotions is{' '}
+                <span className="font-mono uppercase">NOT VERIFIED</span> by SMTP alone.
+                {canManageDeliveryEmail && (
+                  <span className="block text-[11px] text-text-secondary mt-0.5">
+                    Retry/Resend is available via Supervisor/Admin above.
+                  </span>
+                )}
+              </div>
+            )}
+
             {delivery?.assignment_notification && (
               <div className="p-gutter-sm rounded-xs bg-surface-secondary border border-border flex flex-wrap items-center justify-between gap-gutter-sm text-body-sm">
-                <div>
-                  <span className="font-medium text-text-primary">Initial Assignment Email:</span>{' '}
-                  <span className="font-mono uppercase">{delivery.assignment_notification.status}</span>
-                  {typeof delivery.assignment_notification.attempt_count === 'number' &&
-                    delivery.assignment_notification.attempt_count > 0 && (
-                      <span className="font-mono text-mono-sm text-text-secondary ml-2">
-                        · Attempts: {delivery.assignment_notification.attempt_count}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-text-primary">Initial Assignment Email:</span>
+                    {assignMeta && (
+                      <span
+                        data-testid="assignment-email-status-badge"
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-label ${assignMeta.badgeClass}`}
+                      >
+                        {assignMeta.label}
                       </span>
                     )}
-                  {delivery.assignment_notification.sent_at && (
-                    <span className="text-text-secondary ml-2">
-                      ({formatDateTimeIST(delivery.assignment_notification.sent_at)})
-                    </span>
+                    {delivery.assignment_notification.delivery_state && (
+                      <span className="font-mono text-mono-sm text-text-secondary">
+                        {delivery.assignment_notification.delivery_state}
+                        {delivery.assignment_notification.smtp_code ? ` (${delivery.assignment_notification.smtp_code})` : ''}
+                      </span>
+                    )}
+                    {typeof delivery.assignment_notification.attempt_count === 'number' &&
+                      delivery.assignment_notification.attempt_count > 0 && (
+                        <span className="font-mono text-mono-sm text-text-secondary">
+                          · Attempts: {delivery.assignment_notification.attempt_count}
+                        </span>
+                      )}
+                    {delivery.assignment_notification.sent_at && (
+                      <span className="text-text-secondary">
+                        ({formatDateTimeIST(delivery.assignment_notification.sent_at)})
+                      </span>
+                    )}
+                  </div>
+                  {(delivery.assignment_notification.provider_queue_id ||
+                    delivery.assignment_notification.provider_message_id ||
+                    delivery.assignment_notification.smtp_response) && (
+                    <div className="font-mono text-[11px] text-text-secondary mt-0.5 break-all">
+                      {delivery.assignment_notification.smtp_response || ''}
+                      {(delivery.assignment_notification.provider_queue_id ||
+                        delivery.assignment_notification.provider_message_id) &&
+                        ` · ID: ${
+                          delivery.assignment_notification.provider_queue_id ||
+                          delivery.assignment_notification.provider_message_id
+                        }`}
+                    </div>
+                  )}
+                  {delivery.assignment_notification.status === 'sent' && (
+                    <div className="text-[11px] text-text-secondary mt-0.5">
+                      SMTP relay accepted only (inbox placement requires recipient mailbox confirmation).
+                    </div>
                   )}
                   {delivery.assignment_notification.error_message && (
                     <div className="text-risk-critical-text mt-0.5">{delivery.assignment_notification.error_message}</div>

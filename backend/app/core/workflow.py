@@ -225,14 +225,23 @@ def assign_delivery_agent_atomically(
     current_claim = db["return_claims"].find_one({"claim_id": claim_id})
     prev_agent_id = (current_claim or {}).get("assigned_delivery_agent_id")
     cur_status = (current_claim or {}).get("status", "NEW")
+    next_epoch = int((current_claim or {}).get("assignment_epoch") or 0) + 1
 
     update_fields: dict[str, Any] = {
         "assigned_delivery_agent_id": target_agent_id,
         "assignment_status": "assigned",
         "assignment_method": method,
         "assigned_at": now,
+        "assignment_epoch": next_epoch,
+        "assignment_email_status": "pending",
+        "assignment_delivery_state": "QUEUED",
+        "assignment_email_error": None,
         "updated_at": now,
     }
+    if (current_claim or {}).get("forwarded_to_supervisor"):
+        update_fields["report_email_status"] = "pending"
+        update_fields["report_delivery_state"] = "QUEUED"
+        update_fields["report_email_error"] = None
     if cur_status in ("NEW", "Queued for Agent Scoring"):
         update_fields["status"] = "DELIVERY_AGENT_ASSIGNED"
     if (current_claim or {}).get("delivery_feedback_status") in (None, "not_assigned"):
@@ -245,6 +254,16 @@ def assign_delivery_agent_atomically(
     )
     if updated is None:
         return None
+
+    # Invalidate obsolete email idempotency locks from prior assignments/recipients immediately.
+    db["email_deliveries"].update_many(
+        {
+            "claim_id": claim_id,
+            "notification_type": {"$in": ["claim_assignment", "investigation_report", None]},
+            "dedup_active": True,
+        },
+        {"$set": {"dedup_active": False}},
+    )
 
     record_assignment_history(
         db,

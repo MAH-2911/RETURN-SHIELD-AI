@@ -131,6 +131,7 @@ class ForwardToSupervisorRequest(BaseModel):
 class AdminReassignDeliveryAgentRequest(BaseModel):
     delivery_agent_id: str | None = None
     reason: str = Field(min_length=5, max_length=500)
+    force_reassign: bool = False
 
 
 class DeliveryAgentFeedbackCreate(BaseModel):

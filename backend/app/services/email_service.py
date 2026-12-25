@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, getaddresses, make_msgid
 import hashlib
 import html
 import inspect
@@ -25,6 +25,8 @@ from app.services.report_service import compute_report_version, generate_deliver
 logger = logging.getLogger("return_shield_ai.email")
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_ORIG_STDLIB_SMTP = smtplib.SMTP
+_ORIG_STDLIB_SMTP_SSL = smtplib.SMTP_SSL
 
 
 def _sanitize_smtp_error(exc: Any, *secrets_to_scrub: str) -> str:
@@ -36,6 +38,97 @@ def _sanitize_smtp_error(exc: Any, *secrets_to_scrub: str) -> str:
         if clean and clean in msg:
             msg = msg.replace(clean, "[REDACTED]")
     return msg[:280]
+
+
+def _apply_standard_headers(
+    msg: EmailMessage,
+    *,
+    subject: str,
+    from_name: str,
+    from_email: str,
+    to_name: str,
+    to_email: str,
+) -> str:
+    """Attach canonical RFC 5322 Subject/From/To/Reply-To/Date/Message-ID headers and return Message-ID."""
+    clean_from = str(from_email or "").strip()
+    sender_domain = clean_from.split("@", 1)[1] if "@" in clean_from else "returnshield.local"
+    msg_id = make_msgid(domain=sender_domain)
+    msg["Subject"] = subject
+    msg["From"] = formataddr((from_name, clean_from))
+    msg["Reply-To"] = formataddr((from_name, clean_from))
+    msg["To"] = formataddr((to_name, str(to_email or "").strip()))
+    msg["Date"] = formatdate(usegmt=True)
+    msg["Message-ID"] = msg_id
+    return msg_id
+
+
+def _build_assignment_email_html(
+    *,
+    delivery_agent_name: str,
+    claim_id: str,
+    order_id: str,
+    product_name: str,
+    product_sku: str,
+    hub_city: str,
+    hub_pin: str,
+) -> str:
+    return f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Inter, Arial, sans-serif; background:#F7F8FA; color:#202833; margin:0; padding:24px;">
+  <div style="max-width:560px; margin:0 auto; background:#FFFFFF; border:1px solid #E1E5EA; border-radius:8px; overflow:hidden;">
+    <div style="background:#202833; color:#F7F8FA; padding:16px 24px; font-weight:600; font-size:15px;">
+      RETURN SHIELD AI — New Return Inspection Assignment
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px;">Dear {html.escape(delivery_agent_name)},</p>
+      <p style="margin:0 0 14px;">A new customer return claim has been assigned to your Delivery Agent account for physical intake inspection.</p>
+      <table style="width:100%; border-collapse:collapse; margin:12px 0; font-size:13px;">
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Claim ID</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(claim_id)}</td></tr>
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Order ID</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(order_id)}</td></tr>
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Product</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(product_name)} ({html.escape(product_sku)})</td></tr>
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Hub / PIN</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(hub_city)} - {html.escape(hub_pin)}</td></tr>
+      </table>
+      <p style="margin:12px 0 6px; font-weight:600;">Action Required:</p>
+      <ol style="margin:0 0 12px; padding-left:20px; font-size:13px;">
+        <li>Open the Return Shield AI Delivery Inspection Portal (<code>/delivery-portal</code>).</li>
+        <li>Inspect parcel seal integrity, outer packaging condition, and item contents.</li>
+        <li>Upload at least one clear inspection photograph and submit your operational feedback.</li>
+      </ol>
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+def _build_report_email_html(
+    *,
+    delivery_agent_name: str,
+    claim_id: str,
+    order_id: str,
+    product_name: str,
+    return_status: str,
+) -> str:
+    return f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Inter, Arial, sans-serif; background:#F7F8FA; color:#202833; margin:0; padding:24px;">
+  <div style="max-width:560px; margin:0 auto; background:#FFFFFF; border:1px solid #E1E5EA; border-radius:8px; overflow:hidden;">
+    <div style="background:#202833; color:#F7F8FA; padding:16px 24px; font-weight:600; font-size:15px;">
+      RETURN SHIELD AI — Return Investigation Report ({html.escape(claim_id)})
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px;">Dear {html.escape(delivery_agent_name)},</p>
+      <p style="margin:0 0 14px;">An operational return-handling dossier PDF is attached for the assigned claim below.</p>
+      <table style="width:100%; border-collapse:collapse; margin:12px 0; font-size:13px;">
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Claim ID</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(claim_id)}</td></tr>
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Order ID</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(order_id)}</td></tr>
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Product</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(product_name)}</td></tr>
+        <tr><td style="padding:6px 8px; border:1px solid #E1E5EA; font-weight:600;">Return Status</td><td style="padding:6px 8px; border:1px solid #E1E5EA;">{html.escape(return_status)}</td></tr>
+      </table>
+      <p style="margin:12px 0 0; font-size:13px;">Please review the attached delivery-safe PDF and submit inspection feedback with a photograph in the Delivery Inspection Portal.</p>
+    </div>
+  </div>
+</body>
+</html>"""
 
 
 def _build_assignment_email_body(
@@ -119,7 +212,20 @@ def _authenticate_smtp(server: Any, username: str, password: str) -> None:
     server.login(username, password)
 
 
-def _send_via_smtp_with_retries(
+def _classify_smtp_error_state(smtp_code: int | None, err_text: str) -> str:
+    low = (err_text or "").lower()
+    if smtp_code is not None and 400 <= smtp_code < 500:
+        return "DEFERRED"
+    if "temporarily deferred" in low or "try again later" in low or "greylist" in low:
+        return "DEFERRED"
+    if smtp_code is not None and 500 <= smtp_code < 600:
+        if smtp_code == 550 or "5.1." in low or "user unknown" in low or "bounce" in low or "no such user" in low:
+            return "BOUNCED"
+        return "REJECTED"
+    return "FAILED"
+
+
+def _send_via_smtp_with_telemetry(
     *,
     msg: EmailMessage,
     host: str,
@@ -129,14 +235,66 @@ def _send_via_smtp_with_retries(
     use_tls: bool,
     timeout_sec: float,
     max_retries: int,
-) -> tuple[bool, int, str | None]:
+) -> tuple[bool, int, str | None, dict[str, Any]]:
     attempts = 0
     total_allowed = max(1, max_retries + 1)
     clean_password = _normalize_smtp_password(host, password)
     tls_ctx = ssl.create_default_context()
+    envelope_addrs = [addr for _, addr in getaddresses([str(msg.get("To") or "")]) if addr]
+    msg_id = str(msg.get("Message-ID") or "").strip() or None
+    base_meta: dict[str, Any] = {
+        "delivery_state": "FAILED",
+        "smtp_code": None,
+        "smtp_response": None,
+        "provider_message_id": msg_id,
+        "message_id": msg_id,
+        "envelope_recipients": [mask_email_address(a) for a in envelope_addrs],
+        "refused_recipients": [],
+        "inbox_delivery_verified": False,
+    }
+    if not envelope_addrs:
+        return False, 0, "Missing SMTP envelope recipient.", base_meta
+
+    settings = get_settings()
+    is_test_runtime = (settings.APP_ENV or "").strip().lower() == "test" or bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    active_transport = smtplib.SMTP_SSL if int(port) == 465 else smtplib.SMTP
+    using_real_stdlib_socket = active_transport is _ORIG_STDLIB_SMTP or active_transport is _ORIG_STDLIB_SMTP_SSL
+    if is_test_runtime and using_real_stdlib_socket:
+        allowlist = {
+            a.strip().lower()
+            for a in (settings.LIVE_SMTP_TEST_RECIPIENT_ALLOWLIST or "").split(",")
+            if a.strip()
+        }
+        recipients_ok = bool(allowlist) and all(addr.strip().lower() in allowlist for addr in envelope_addrs)
+        explicit_opt_in = (
+            bool(settings.ALLOW_LIVE_SMTP_IN_TESTS)
+            and (settings.LIVE_SMTP_CONFIRMATION or "").strip() == "CONFIRM_LIVE_SMTP_TEST"
+            and recipients_ok
+        )
+        if not explicit_opt_in:
+            blocked_msg = (
+                "Live SMTP connection blocked during automated tests: configure a mocked SMTP transport or "
+                "provide explicit opt-in (ALLOW_LIVE_SMTP_IN_TESTS, LIVE_SMTP_CONFIRMATION, allowlisted recipient)."
+            )
+            logger.warning("Blocked unmocked SMTP attempt in test mode to %s", base_meta["envelope_recipients"])
+            return False, 0, blocked_msg, {**base_meta, "delivery_state": "FAILED", "smtp_response": blocked_msg}
 
     while attempts < total_allowed:
         attempts += 1
+        data_capture: dict[str, Any] = {"code": None, "resp": None}
+
+        def _attach_data_spy(server_obj: Any) -> None:
+            if isinstance(server_obj, smtplib.SMTP) and hasattr(server_obj, "data"):
+                orig_data = server_obj.data
+
+                def _wrapped_data(msg_bytes: Any) -> tuple[int, bytes]:
+                    code, resp = orig_data(msg_bytes)
+                    data_capture["code"] = code
+                    data_capture["resp"] = resp.decode("utf-8", errors="replace") if isinstance(resp, bytes) else str(resp)
+                    return code, resp
+
+                server_obj.data = _wrapped_data  # type: ignore[method-assign]
+
         try:
             if int(port) == 465:
                 ssl_kwargs: dict[str, Any] = {"timeout": timeout_sec}
@@ -146,7 +304,8 @@ def _send_via_smtp_with_retries(
                     server.ehlo()
                     if username:
                         _authenticate_smtp(server, username, clean_password)
-                    server.send_message(msg)
+                    _attach_data_spy(server)
+                    refused = server.send_message(msg)
             else:
                 with smtplib.SMTP(host, int(port), timeout=timeout_sec) as server:
                     server.ehlo()
@@ -158,36 +317,128 @@ def _send_via_smtp_with_retries(
                         server.ehlo()
                     if username:
                         _authenticate_smtp(server, username, clean_password)
-                    server.send_message(msg)
-            return True, attempts, None
-        except smtplib.SMTPAuthenticationError:
-            if "gmail" in (host or "").lower() and len(clean_password) != 16:
+                    _attach_data_spy(server)
+                    refused = server.send_message(msg)
+
+            if isinstance(refused, dict) and len(refused) > 0:
+                first_err = next(iter(refused.values()))
+                r_code = int(first_err[0]) if isinstance(first_err, (tuple, list)) and first_err else None
+                r_msg = (
+                    first_err[1].decode("utf-8", errors="replace")
+                    if isinstance(first_err, (tuple, list)) and len(first_err) > 1 and isinstance(first_err[1], bytes)
+                    else str(first_err)
+                )
+                d_state = _classify_smtp_error_state(r_code, r_msg)
+                err_txt = _sanitize_smtp_error(f"SMTP refused recipient ({r_code or 'refused'}): {r_msg}", password, clean_password)
                 return (
                     False,
                     attempts,
-                    f"SMTP authentication failed (535 5.7.8): Verify SMTP_USERNAME and ensure SMTP_PASSWORD in .env is a complete 16-character Gmail App Password (detected {len(clean_password)} chars).",
+                    err_txt,
+                    {
+                        **base_meta,
+                        "delivery_state": d_state,
+                        "smtp_code": r_code,
+                        "smtp_response": err_txt,
+                        "refused_recipients": [mask_email_address(a) or "invalid" for a in refused.keys()],
+                    },
                 )
-            return False, attempts, "SMTP authentication failed. Verify SMTP_USERNAME and SMTP_PASSWORD/App Password."
-        except (TimeoutError, smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, OSError) as exc:
-            err_name = type(exc).__name__
-            if attempts >= total_allowed:
-                if isinstance(exc, TimeoutError):
-                    return False, attempts, f"SMTP connection timed out after {attempts} attempt(s)."
-                return False, attempts, _sanitize_smtp_error(f"Temporary SMTP delivery failure ({err_name}): {exc}", password, clean_password)
-            time.sleep(min(0.35 * attempts, 1.0))
+
+            raw_resp = data_capture.get("resp")
+            resp_code = data_capture.get("code") or 250
+            prov_id = None
+            if isinstance(raw_resp, str) and raw_resp.strip():
+                gsmtp_m = re.search(r"2\.0\.0\s+OK\s+\d+\s+([^\s]+)\s+-\s+gsmtp", raw_resp, re.IGNORECASE)
+                if gsmtp_m:
+                    prov_id = gsmtp_m.group(1)
+            safe_resp = _sanitize_smtp_error(
+                raw_resp or "250 OK (SMTP relay accepted; inbox placement cannot be confirmed via SMTP)",
+                password,
+                clean_password,
+            )
+            logger.info(
+                "SMTP_ACCEPTED: recipients=%s code=%s provider_queue_id=%s attempt=%s",
+                base_meta["envelope_recipients"],
+                resp_code,
+                prov_id or msg_id,
+                attempts,
+            )
+            return (
+                True,
+                attempts,
+                None,
+                {
+                    **base_meta,
+                    "delivery_state": "SMTP_ACCEPTED",
+                    "smtp_code": resp_code,
+                    "smtp_response": safe_resp,
+                    "provider_queue_id": prov_id,
+                    "provider_message_id": prov_id or msg_id,
+                    "message_id": msg_id,
+                },
+            )
+        except smtplib.SMTPAuthenticationError as exc:
+            s_code = getattr(exc, "smtp_code", 535)
+            if "gmail" in (host or "").lower() and len(clean_password) != 16:
+                err_msg = f"SMTP authentication failed (535 5.7.8): Verify SMTP_USERNAME and ensure SMTP_PASSWORD in .env is a complete 16-character Gmail App Password (detected {len(clean_password)} chars)."
+            else:
+                err_msg = "SMTP authentication failed. Verify SMTP_USERNAME and SMTP_PASSWORD/App Password."
+            return False, attempts, err_msg, {**base_meta, "delivery_state": "FAILED", "smtp_code": s_code, "smtp_response": err_msg}
         except smtplib.SMTPResponseException as exc:
-            if 400 <= getattr(exc, "smtp_code", 0) < 500 and attempts < total_allowed:
+            s_code = getattr(exc, "smtp_code", None)
+            if s_code is not None and 400 <= s_code < 500 and attempts < total_allowed:
                 time.sleep(min(0.35 * attempts, 1.0))
                 continue
-            return False, attempts, _sanitize_smtp_error(
-                f"SMTP server error ({getattr(exc, 'smtp_code', 'err')}): {exc}", password, clean_password
-            )
+            err_msg = _sanitize_smtp_error(f"SMTP server error ({s_code or 'err'}): {exc}", password, clean_password)
+            d_state = _classify_smtp_error_state(s_code, err_msg)
+            return False, attempts, err_msg, {**base_meta, "delivery_state": d_state, "smtp_code": s_code, "smtp_response": err_msg}
+        except (TimeoutError, smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError) as exc:
+            err_name = type(exc).__name__
+            if attempts >= total_allowed:
+                err_msg = (
+                    f"SMTP connection timed out after {attempts} attempt(s)."
+                    if isinstance(exc, TimeoutError)
+                    else _sanitize_smtp_error(f"Temporary SMTP delivery failure ({err_name}): {exc}", password, clean_password)
+                )
+                return False, attempts, err_msg, {**base_meta, "delivery_state": "FAILED", "smtp_response": err_msg}
+            time.sleep(min(0.35 * attempts, 1.0))
         except smtplib.SMTPException as exc:
-            return False, attempts, _sanitize_smtp_error(f"SMTP protocol error ({type(exc).__name__}): {exc}", password, clean_password)
+            err_msg = _sanitize_smtp_error(f"SMTP protocol error ({type(exc).__name__}): {exc}", password, clean_password)
+            return False, attempts, err_msg, {**base_meta, "delivery_state": "FAILED", "smtp_response": err_msg}
+        except OSError as exc:
+            err_name = type(exc).__name__
+            if attempts >= total_allowed:
+                err_msg = _sanitize_smtp_error(f"Temporary SMTP delivery failure ({err_name}): {exc}", password, clean_password)
+                return False, attempts, err_msg, {**base_meta, "delivery_state": "FAILED", "smtp_response": err_msg}
+            time.sleep(min(0.35 * attempts, 1.0))
         except Exception as exc:
-            return False, attempts, _sanitize_smtp_error(f"Unexpected mail transport failure ({type(exc).__name__}).", password, clean_password)
+            err_msg = _sanitize_smtp_error(f"Unexpected mail transport failure ({type(exc).__name__}).", password, clean_password)
+            return False, attempts, err_msg, {**base_meta, "delivery_state": "FAILED", "smtp_response": err_msg}
 
-    return False, attempts, "SMTP delivery did not complete."
+    return False, attempts, "SMTP delivery did not complete.", {**base_meta, "delivery_state": "UNKNOWN"}
+
+
+def _send_via_smtp_with_retries(
+    *,
+    msg: EmailMessage,
+    host: str,
+    port: int,
+    username: str,
+    password: str,
+    use_tls: bool,
+    timeout_sec: float,
+    max_retries: int,
+) -> tuple[bool, int, str | None]:
+    ok, attempts, err, _ = _send_via_smtp_with_telemetry(
+        msg=msg,
+        host=host,
+        port=port,
+        username=username,
+        password=password,
+        use_tls=use_tls,
+        timeout_sec=timeout_sec,
+        max_retries=max_retries,
+    )
+    return ok, attempts, err
 
 
 def _record_delivery_attempt(
@@ -208,27 +459,44 @@ def _record_delivery_attempt(
     error_message: str | None = None,
     duplicate_prevented: bool = False,
     dedup_active: bool = False,
+    delivery_state: str | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     delivery_id = f"EML-{uuid4().hex[:8].upper()}"
+    resolved_state = delivery_state or (
+        "SMTP_ACCEPTED" if status_value == "sent" else ("FAILED" if status_value in ("failed", "recipient_not_assigned") else "QUEUED")
+    )
     doc = {
         "delivery_id": delivery_id,
         "claim_id": claim_id,
+        "email_type": notification_type,
         "notification_type": notification_type,
         "idempotency_key": idempotency_key,
         "dedup_active": dedup_active,
         "report_id": report_id,
         "report_version": report_version,
         "status": status_value,
+        "delivery_state": resolved_state,
+        "assigned_delivery_agent_id": recipient_agent_id,
         "recipient_agent_id": recipient_agent_id,
         "recipient_name": recipient_name,
         "recipient_email": recipient_email,
+        "masked_recipient_email": mask_email_address(recipient_email),
         "trigger_mode": trigger_mode,
         "triggered_by_id": actor.get("user_code"),
         "triggered_by_email": actor.get("email"),
         "attempt_count": attempt_count,
+        "smtp_code": None,
+        "smtp_response": None,
+        "provider_queue_id": None,
+        "provider_message_id": None,
+        "message_id": None,
+        "inbox_delivery_verified": False,
         "error_message": error_message,
+        "failure_reason": error_message,
         "duplicate_prevented": duplicate_prevented,
+        "dispatched_at": now if status_value == "sent" else None,
+        "last_retry_at": now if ("retry" in trigger_mode or "resend" in trigger_mode) else None,
         "sent_at": now if status_value == "sent" else None,
         "created_at": now,
     }
@@ -264,24 +532,38 @@ def _reserve_idempotent_slot(
 
     now = datetime.now(timezone.utc)
     delivery_id = f"EML-{uuid4().hex[:8].upper()}"
+    is_retry = bool(force_resend or "retry" in trigger_mode or "resend" in trigger_mode)
     doc = {
         "delivery_id": delivery_id,
         "claim_id": claim_id,
+        "email_type": notification_type,
         "notification_type": notification_type,
         "idempotency_key": idempotency_key,
         "dedup_active": True,
         "report_id": report_id,
         "report_version": report_version,
         "status": "in_progress",
+        "delivery_state": "DISPATCHING",
+        "assigned_delivery_agent_id": recipient_agent_id,
         "recipient_agent_id": recipient_agent_id,
         "recipient_name": recipient_name,
         "recipient_email": recipient_email,
+        "masked_recipient_email": mask_email_address(recipient_email),
         "trigger_mode": trigger_mode,
         "triggered_by_id": actor.get("user_code"),
         "triggered_by_email": actor.get("email"),
         "attempt_count": 0,
+        "smtp_code": None,
+        "smtp_response": None,
+        "provider_queue_id": None,
+        "provider_message_id": None,
+        "message_id": None,
+        "inbox_delivery_verified": False,
         "error_message": None,
+        "failure_reason": None,
         "duplicate_prevented": False,
+        "dispatched_at": now,
+        "last_retry_at": now if is_retry else None,
         "sent_at": None,
         "created_at": now,
     }
@@ -298,6 +580,83 @@ def _reserve_idempotent_slot(
         return None, res
 
 
+def resolve_canonical_user_recipient(
+    db: Database,
+    *,
+    user_code: str | None,
+    required_role: str | None = None,
+    require_active: bool = True,
+    require_verified: bool = True,
+    allow_unset_verification: bool = False,
+) -> tuple[dict[str, Any] | None, str | None, str | None]:
+    """
+    Canonical DB-backed recipient resolution used by all email and notification pathways.
+    Always reads the live user document from MongoDB `users` by `user_code`, never trusting
+    claim snapshots, historical delivery logs, previous emails, or hardcoded fallbacks.
+    Returns `(normalized_user_doc, error_code, error_message)`.
+    """
+    clean_code = str(user_code or "").strip()
+    if not clean_code:
+        return None, "recipient_not_assigned", "No delivery agent is assigned to this claim."
+
+    user = db["users"].find_one({"user_code": clean_code})
+    if not user:
+        msg = (
+            "Assigned delivery agent record was not found or does not hold Delivery Agent role."
+            if required_role == "Delivery Agent"
+            else f"Recipient user '{clean_code}' was not found in MongoDB."
+        )
+        return None, "user_not_found", msg
+
+    if required_role and user.get("role") != required_role:
+        msg = (
+            "Assigned delivery agent record was not found or does not hold Delivery Agent role."
+            if required_role == "Delivery Agent"
+            else f"Recipient user '{clean_code}' does not hold required role '{required_role}'."
+        )
+        return None, "invalid_role", msg
+
+    if require_active and (not user.get("is_active", False) or resolve_access_status(user) != "allowed"):
+        msg = (
+            "Assigned delivery agent account is inactive or access-denied."
+            if required_role == "Delivery Agent"
+            else f"Recipient account '{clean_code}' is inactive or access-denied."
+        )
+        return None, "recipient_inactive", msg
+
+    recipient_email = str(user.get("email") or "").strip().lower()
+    if not recipient_email or not EMAIL_PATTERN.match(recipient_email):
+        msg = (
+            "Assigned delivery agent email address is missing or invalid."
+            if required_role == "Delivery Agent"
+            else "Recipient email address is missing or invalid."
+        )
+        return None, "invalid_or_missing_email", msg
+
+    verified_flag = user.get("email_verified")
+    if require_verified:
+        is_verified = (verified_flag is True) or (allow_unset_verification and verified_flag is None)
+        if not is_verified:
+            return None, "unverified_email", "Assigned delivery agent email address is missing or unverified."
+
+    resolved = dict(user)
+    resolved["email"] = recipient_email
+    resolved["full_name"] = str(user.get("full_name") or clean_code)
+    return resolved, None, None
+
+
+def mask_email_address(email: str | None) -> str | None:
+    clean = str(email or "").strip()
+    if not clean or "@" not in clean:
+        return None
+    local, domain = clean.split("@", 1)
+    if len(local) <= 2:
+        masked_local = local[0] + "*" * max(1, len(local) - 1)
+    else:
+        masked_local = local[:2] + "***" + local[-1]
+    return f"{masked_local}@{domain}"
+
+
 def _validate_recipient_agent(
     db: Database,
     *,
@@ -311,65 +670,42 @@ def _validate_recipient_agent(
     failure_audit_event: str,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     assigned_agent_id = str(claim.get("assigned_delivery_agent_id") or "").strip()
-    if not assigned_agent_id:
-        record = _record_delivery_attempt(
-            db,
-            claim_id=claim_id,
-            notification_type=notification_type,
-            idempotency_key=None,
-            report_id=report_id,
-            report_version=report_version,
-            status_value="recipient_not_assigned",
-            recipient_agent_id=None,
-            recipient_name=None,
-            recipient_email=None,
-            trigger_mode=trigger_mode,
-            actor=actor,
-            error_message="No delivery agent is assigned to this claim.",
-        )
-        record_audit_event(
-            db,
-            actor_id=actor["user_code"],
-            actor_email=actor["email"],
-            event_type=failure_audit_event,
-            record_ref=claim_id,
-            details={"reason": "recipient_not_assigned", "notification_type": notification_type},
-        )
-        return None, record
+    agent, err_code, err_msg = resolve_canonical_user_recipient(
+        db,
+        user_code=assigned_agent_id,
+        required_role="Delivery Agent",
+        require_active=True,
+        require_verified=True,
+    )
+    if err_code is not None or agent is None:
+        if err_code == "recipient_not_assigned":
+            record = _record_delivery_attempt(
+                db,
+                claim_id=claim_id,
+                notification_type=notification_type,
+                idempotency_key=None,
+                report_id=report_id,
+                report_version=report_version,
+                status_value="recipient_not_assigned",
+                recipient_agent_id=None,
+                recipient_name=None,
+                recipient_email=None,
+                trigger_mode=trigger_mode,
+                actor=actor,
+                error_message=err_msg,
+            )
+            record_audit_event(
+                db,
+                actor_id=actor["user_code"],
+                actor_email=actor["email"],
+                event_type=failure_audit_event,
+                record_ref=claim_id,
+                details={"reason": "recipient_not_assigned", "notification_type": notification_type},
+            )
+            return None, record
 
-    agent = db["users"].find_one({"user_code": assigned_agent_id})
-    if not agent or agent.get("role") != "Delivery Agent":
-        msg = "Assigned delivery agent record was not found or does not hold Delivery Agent role."
-        record = _record_delivery_attempt(
-            db,
-            claim_id=claim_id,
-            notification_type=notification_type,
-            idempotency_key=None,
-            report_id=report_id,
-            report_version=report_version,
-            status_value="failed",
-            recipient_agent_id=assigned_agent_id,
-            recipient_name=agent.get("full_name") if agent else None,
-            recipient_email=None,
-            trigger_mode=trigger_mode,
-            actor=actor,
-            error_message=msg,
-        )
-        record_audit_event(
-            db,
-            actor_id=actor["user_code"],
-            actor_email=actor["email"],
-            event_type=failure_audit_event,
-            record_ref=claim_id,
-            details={"delivery_id": record["delivery_id"], "recipient_agent_id": assigned_agent_id, "reason": "invalid_delivery_agent"},
-        )
-        return None, record
-
-    agent_name = str(agent.get("full_name") or "Assigned Delivery Agent")
-    recipient_email = str(agent.get("email") or "").strip()
-
-    if not agent.get("is_active", False) or resolve_access_status(agent) != "allowed":
-        msg = "Assigned delivery agent account is inactive or access-denied."
+        raw_user = db["users"].find_one({"user_code": assigned_agent_id}, {"full_name": 1, "email": 1}) if assigned_agent_id else None
+        raw_email = str((raw_user or {}).get("email") or "").strip() or None
         record = _record_delivery_attempt(
             db,
             claim_id=claim_id,
@@ -379,46 +715,30 @@ def _validate_recipient_agent(
             report_version=report_version,
             status_value="failed",
             recipient_agent_id=assigned_agent_id,
-            recipient_name=agent_name,
-            recipient_email=recipient_email or None,
+            recipient_name=(raw_user or {}).get("full_name") if raw_user else None,
+            recipient_email=None if err_code in ("user_not_found", "invalid_role") else raw_email,
             trigger_mode=trigger_mode,
             actor=actor,
-            error_message=msg,
+            error_message=err_msg,
         )
+        reason_map = {
+            "user_not_found": "invalid_delivery_agent",
+            "invalid_role": "invalid_delivery_agent",
+            "recipient_inactive": "recipient_inactive",
+            "invalid_or_missing_email": "unverified_or_missing_email",
+            "unverified_email": "unverified_or_missing_email",
+        }
         record_audit_event(
             db,
             actor_id=actor["user_code"],
             actor_email=actor["email"],
             event_type=failure_audit_event,
             record_ref=claim_id,
-            details={"delivery_id": record["delivery_id"], "recipient_agent_id": assigned_agent_id, "reason": "recipient_inactive"},
-        )
-        return None, record
-
-    if not recipient_email or not EMAIL_PATTERN.match(recipient_email) or agent.get("email_verified") is not True:
-        msg = "Assigned delivery agent email address is missing or unverified."
-        record = _record_delivery_attempt(
-            db,
-            claim_id=claim_id,
-            notification_type=notification_type,
-            idempotency_key=None,
-            report_id=report_id,
-            report_version=report_version,
-            status_value="failed",
-            recipient_agent_id=assigned_agent_id,
-            recipient_name=agent_name,
-            recipient_email=recipient_email or None,
-            trigger_mode=trigger_mode,
-            actor=actor,
-            error_message=msg,
-        )
-        record_audit_event(
-            db,
-            actor_id=actor["user_code"],
-            actor_email=actor["email"],
-            event_type=failure_audit_event,
-            record_ref=claim_id,
-            details={"delivery_id": record["delivery_id"], "recipient_agent_id": assigned_agent_id, "reason": "unverified_or_missing_email"},
+            details={
+                "delivery_id": record["delivery_id"],
+                "recipient_agent_id": assigned_agent_id,
+                "reason": reason_map.get(err_code, err_code),
+            },
         )
         return None, record
 
@@ -472,6 +792,7 @@ def dispatch_assignment_notification(
             {
                 "$set": {
                     "assignment_email_status": (fail_record or {}).get("status", "failed"),
+                    "assignment_delivery_state": (fail_record or {}).get("delivery_state", "FAILED"),
                     "assignment_email_error": (fail_record or {}).get("error_message"),
                 }
             },
@@ -481,8 +802,20 @@ def dispatch_assignment_notification(
 
     assigned_agent_id = agent["user_code"]
     agent_name = str(agent.get("full_name") or "Assigned Delivery Agent")
-    recipient_email = str(agent.get("email") or "").strip()
-    idempotency_key = f"assignment:{claim_id}:{assigned_agent_id}"
+    recipient_email = str(agent.get("email") or "").strip().lower()
+    assignment_epoch = int(claim.get("assignment_epoch") or 0)
+    idempotency_key = f"assignment:{claim_id}:{assignment_epoch}:{assigned_agent_id}:{recipient_email}"
+
+    # Clear any legacy dedup slot without email suffix or belonging to another email for this claim+agent
+    db["email_deliveries"].update_many(
+        {
+            "claim_id": claim_id,
+            "notification_type": "claim_assignment",
+            "dedup_active": True,
+            "idempotency_key": {"$ne": idempotency_key},
+        },
+        {"$set": {"dedup_active": False}},
+    )
 
     reserved, dup = _reserve_idempotent_slot(
         db,
@@ -513,11 +846,11 @@ def dispatch_assignment_notification(
         msg = "SMTP service is not configured (SMTP_HOST and SMTP_FROM_EMAIL required in .env)."
         db["email_deliveries"].update_one(
             {"delivery_id": reserved["delivery_id"]},
-            {"$set": {"status": "failed", "dedup_active": False, "error_message": msg}},
+            {"$set": {"status": "failed", "delivery_state": "FAILED", "dedup_active": False, "error_message": msg, "failure_reason": msg}},
         )
         db["return_claims"].update_one(
             {"claim_id": claim_id},
-            {"$set": {"assignment_email_status": "failed", "assignment_email_error": msg}},
+            {"$set": {"assignment_email_status": "failed", "assignment_delivery_state": "FAILED", "assignment_email_error": msg}},
         )
         record_audit_event(
             db,
@@ -539,9 +872,14 @@ def dispatch_assignment_notification(
     hub_pin = str(order.get("shipping_pin") or customer.get("pin_code") or "N/A")
 
     email_msg = EmailMessage()
-    email_msg["Subject"] = f"RETURN SHIELD AI - New Return Inspection Assignment - {claim_id}"
-    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
-    email_msg["To"] = formataddr((agent_name, recipient_email))
+    _apply_standard_headers(
+        email_msg,
+        subject=f"RETURN SHIELD AI - New Return Inspection Assignment - {claim_id}",
+        from_name=smtp_from_name,
+        from_email=smtp_from_email,
+        to_name=agent_name,
+        to_email=recipient_email,
+    )
     email_msg.set_content(
         _build_assignment_email_body(
             delivery_agent_name=agent_name,
@@ -553,8 +891,20 @@ def dispatch_assignment_notification(
             hub_pin=hub_pin,
         )
     )
+    email_msg.add_alternative(
+        _build_assignment_email_html(
+            delivery_agent_name=agent_name,
+            claim_id=claim_id,
+            order_id=order_id,
+            product_name=product_name,
+            product_sku=product_sku,
+            hub_city=hub_city,
+            hub_pin=hub_pin,
+        ),
+        subtype="html",
+    )
 
-    sent_ok, attempts, err_msg = _send_via_smtp_with_retries(
+    sent_ok, attempts, err_msg, smtp_meta = _send_via_smtp_with_telemetry(
         msg=email_msg,
         host=smtp_host,
         port=int(settings.SMTP_PORT),
@@ -571,10 +921,19 @@ def dispatch_assignment_notification(
             {
                 "$set": {
                     "status": "sent",
+                    "delivery_state": smtp_meta["delivery_state"],
+                    "smtp_code": smtp_meta["smtp_code"],
+                    "smtp_response": smtp_meta["smtp_response"],
+                    "provider_queue_id": smtp_meta.get("provider_queue_id"),
+                    "provider_message_id": smtp_meta["provider_message_id"],
+                    "message_id": smtp_meta["message_id"],
+                    "inbox_delivery_verified": False,
                     "dedup_active": True,
                     "attempt_count": attempts,
                     "sent_at": done_at,
+                    **({"last_retry_at": done_at} if attempts > 1 or force_resend or "retry" in trigger_mode else {}),
                     "error_message": None,
+                    "failure_reason": None,
                 }
             },
         )
@@ -583,6 +942,7 @@ def dispatch_assignment_notification(
             {
                 "$set": {
                     "assignment_email_status": "sent",
+                    "assignment_delivery_state": smtp_meta["delivery_state"],
                     "assignment_email_sent_at": done_at,
                     "assignment_email_error": None,
                 }
@@ -597,6 +957,10 @@ def dispatch_assignment_notification(
             details={
                 "delivery_id": reserved["delivery_id"],
                 "recipient_agent_id": assigned_agent_id,
+                "delivery_state": smtp_meta["delivery_state"],
+                "smtp_code": smtp_meta["smtp_code"],
+                "provider_queue_id": smtp_meta.get("provider_queue_id"),
+                "provider_message_id": smtp_meta["provider_message_id"],
                 "attempts": attempts,
             },
         )
@@ -607,9 +971,18 @@ def dispatch_assignment_notification(
             {
                 "$set": {
                     "status": "failed",
+                    "delivery_state": smtp_meta["delivery_state"],
+                    "smtp_code": smtp_meta["smtp_code"],
+                    "smtp_response": smtp_meta["smtp_response"],
+                    "provider_queue_id": smtp_meta.get("provider_queue_id"),
+                    "provider_message_id": smtp_meta["provider_message_id"],
+                    "message_id": smtp_meta["message_id"],
+                    "inbox_delivery_verified": False,
                     "dedup_active": False,
                     "attempt_count": attempts,
+                    "last_retry_at": done_at,
                     "error_message": err_msg,
+                    "failure_reason": err_msg,
                 }
             },
         )
@@ -618,6 +991,7 @@ def dispatch_assignment_notification(
             {
                 "$set": {
                     "assignment_email_status": "failed",
+                    "assignment_delivery_state": smtp_meta["delivery_state"],
                     "assignment_email_error": err_msg,
                 }
             },
@@ -650,14 +1024,17 @@ def dispatch_delivery_agent_report(
     force_resend: bool = False,
 ) -> dict[str, Any]:
     """
-    Identify the claim's assigned Delivery Agent, generate a privacy-filtered PDF via a secure temporary file,
-    enforce atomic duplicate-send prevention per `(claim_id, report_version)` unless `force_resend=True`,
-    deliver via SMTP, record status in MongoDB, and emit tamper-evident audit logs.
+    Identify the claim's live assigned Delivery Agent from MongoDB immediately before dispatch,
+    generate a privacy-filtered PDF via a secure temporary file, enforce atomic duplicate-send
+    prevention per `(claim_id, report_version, agent_id, recipient_email)` unless `force_resend=True`,
+    deliver via SMTP, record actual recipient status in MongoDB, and emit tamper-evident audit logs.
     """
-    claim = report.get("claim") or {}
-    order = report.get("order") or {}
-    report_id = str(report.get("report_id") or f"RPT-{claim_id.replace('CLM-', '')}")
-    report_version = compute_report_version(report)
+    live_claim = db["return_claims"].find_one({"claim_id": claim_id})
+    claim = live_claim or (report.get("claim") or {})
+    live_report = {**report, "claim": serialize_doc(claim) or claim}
+    order = live_report.get("order") or {}
+    report_id = str(live_report.get("report_id") or f"RPT-{claim_id.replace('CLM-', '')}")
+    report_version = compute_report_version(live_report)
 
     agent, fail_record = _validate_recipient_agent(
         db,
@@ -676,6 +1053,7 @@ def dispatch_delivery_agent_report(
             {
                 "$set": {
                     "report_email_status": (fail_record or {}).get("status", "failed"),
+                    "report_delivery_state": (fail_record or {}).get("delivery_state", "FAILED"),
                     "report_email_error": (fail_record or {}).get("error_message"),
                 }
             },
@@ -685,8 +1063,19 @@ def dispatch_delivery_agent_report(
 
     assigned_agent_id = agent["user_code"]
     agent_name = str(agent.get("full_name") or "Assigned Delivery Agent")
-    recipient_email = str(agent.get("email") or "").strip()
-    idempotency_key = f"report:{claim_id}:{report_version}:{assigned_agent_id}"
+    recipient_email = str(agent.get("email") or "").strip().lower()
+    assignment_epoch = int(claim.get("assignment_epoch") or 0)
+    idempotency_key = f"report:{claim_id}:{assignment_epoch}:{report_version}:{assigned_agent_id}:{recipient_email}"
+
+    db["email_deliveries"].update_many(
+        {
+            "claim_id": claim_id,
+            "notification_type": {"$in": ["investigation_report", None]},
+            "dedup_active": True,
+            "idempotency_key": {"$ne": idempotency_key},
+        },
+        {"$set": {"dedup_active": False}},
+    )
 
     reserved, dup = _reserve_idempotent_slot(
         db,
@@ -707,18 +1096,18 @@ def dispatch_delivery_agent_report(
 
     # Generate & validate delivery-agent-specific privacy-filtered PDF before opening SMTP
     try:
-        pdf_bytes = generate_delivery_agent_pdf(report, agent)
+        pdf_bytes = generate_delivery_agent_pdf(live_report, agent)
         if not pdf_bytes or not pdf_bytes.startswith(b"%PDF"):
             raise ValueError("Generated output did not produce a valid PDF document.")
     except Exception as exc:
         msg = _sanitize_smtp_error(f"Delivery-agent PDF generation failed: {type(exc).__name__}")
         db["email_deliveries"].update_one(
             {"delivery_id": reserved["delivery_id"]},
-            {"$set": {"status": "failed", "dedup_active": False, "error_message": msg}},
+            {"$set": {"status": "failed", "delivery_state": "FAILED", "dedup_active": False, "error_message": msg, "failure_reason": msg}},
         )
         db["return_claims"].update_one(
             {"claim_id": claim_id},
-            {"$set": {"report_email_status": "failed", "report_email_error": msg}},
+            {"$set": {"report_email_status": "failed", "report_delivery_state": "FAILED", "report_email_error": msg}},
         )
         record_audit_event(
             db,
@@ -742,11 +1131,11 @@ def dispatch_delivery_agent_report(
         msg = "SMTP service is not configured (SMTP_HOST and SMTP_FROM_EMAIL required in .env)."
         db["email_deliveries"].update_one(
             {"delivery_id": reserved["delivery_id"]},
-            {"$set": {"status": "failed", "dedup_active": False, "error_message": msg}},
+            {"$set": {"status": "failed", "delivery_state": "FAILED", "dedup_active": False, "error_message": msg, "failure_reason": msg}},
         )
         db["return_claims"].update_one(
             {"claim_id": claim_id},
-            {"$set": {"report_email_status": "failed", "report_email_error": msg}},
+            {"$set": {"report_email_status": "failed", "report_delivery_state": "FAILED", "report_email_error": msg}},
         )
         record_audit_event(
             db,
@@ -764,9 +1153,14 @@ def dispatch_delivery_agent_report(
     return_status = str(claim.get("status") or "AWAITING_DELIVERY_AGENT_FEEDBACK")
 
     email_msg = EmailMessage()
-    email_msg["Subject"] = f"RETURN SHIELD AI - Return Investigation Report - {claim_id}"
-    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
-    email_msg["To"] = formataddr((agent_name, recipient_email))
+    _apply_standard_headers(
+        email_msg,
+        subject=f"RETURN SHIELD AI - Return Investigation Report - {claim_id}",
+        from_name=smtp_from_name,
+        from_email=smtp_from_email,
+        to_name=agent_name,
+        to_email=recipient_email,
+    )
     email_msg.set_content(
         _build_report_email_body(
             delivery_agent_name=agent_name,
@@ -775,6 +1169,16 @@ def dispatch_delivery_agent_report(
             product_name=product_name,
             return_status=return_status,
         )
+    )
+    email_msg.add_alternative(
+        _build_report_email_html(
+            delivery_agent_name=agent_name,
+            claim_id=claim_id,
+            order_id=order_id,
+            product_name=product_name,
+            return_status=return_status,
+        ),
+        subtype="html",
     )
 
     temp_pdf_path: str | None = None
@@ -796,7 +1200,7 @@ def dispatch_delivery_agent_report(
                 filename=f"Return_Investigation_Report_{claim_id}.pdf",
             )
 
-        sent_ok, attempts, err_msg = _send_via_smtp_with_retries(
+        sent_ok, attempts, err_msg, smtp_meta = _send_via_smtp_with_telemetry(
             msg=email_msg,
             host=smtp_host,
             port=int(settings.SMTP_PORT),
@@ -820,10 +1224,19 @@ def dispatch_delivery_agent_report(
             {
                 "$set": {
                     "status": "sent",
+                    "delivery_state": smtp_meta["delivery_state"],
+                    "smtp_code": smtp_meta["smtp_code"],
+                    "smtp_response": smtp_meta["smtp_response"],
+                    "provider_queue_id": smtp_meta.get("provider_queue_id"),
+                    "provider_message_id": smtp_meta["provider_message_id"],
+                    "message_id": smtp_meta["message_id"],
+                    "inbox_delivery_verified": False,
                     "dedup_active": True,
                     "attempt_count": attempts,
                     "sent_at": done_at,
+                    **({"last_retry_at": done_at} if attempts > 1 or force_resend or "resend" in trigger_mode or "retry" in trigger_mode else {}),
                     "error_message": None,
+                    "failure_reason": None,
                 }
             },
         )
@@ -832,6 +1245,7 @@ def dispatch_delivery_agent_report(
             {
                 "$set": {
                     "report_email_status": "sent",
+                    "report_delivery_state": smtp_meta["delivery_state"],
                     "report_email_sent_at": done_at,
                     "report_email_error": None,
                 }
@@ -847,6 +1261,10 @@ def dispatch_delivery_agent_report(
                 "delivery_id": reserved["delivery_id"],
                 "recipient_agent_id": assigned_agent_id,
                 "report_version": report_version,
+                "delivery_state": smtp_meta["delivery_state"],
+                "smtp_code": smtp_meta["smtp_code"],
+                "provider_queue_id": smtp_meta.get("provider_queue_id"),
+                "provider_message_id": smtp_meta["provider_message_id"],
                 "attempts": attempts,
             },
         )
@@ -857,9 +1275,18 @@ def dispatch_delivery_agent_report(
             {
                 "$set": {
                     "status": "failed",
+                    "delivery_state": smtp_meta["delivery_state"],
+                    "smtp_code": smtp_meta["smtp_code"],
+                    "smtp_response": smtp_meta["smtp_response"],
+                    "provider_queue_id": smtp_meta.get("provider_queue_id"),
+                    "provider_message_id": smtp_meta["provider_message_id"],
+                    "message_id": smtp_meta["message_id"],
+                    "inbox_delivery_verified": False,
                     "dedup_active": False,
                     "attempt_count": attempts,
+                    "last_retry_at": done_at,
                     "error_message": err_msg,
+                    "failure_reason": err_msg,
                 }
             },
         )
@@ -868,6 +1295,7 @@ def dispatch_delivery_agent_report(
             {
                 "$set": {
                     "report_email_status": "failed",
+                    "report_delivery_state": smtp_meta["delivery_state"],
                     "report_email_error": err_msg,
                 }
             },
@@ -902,7 +1330,22 @@ def dispatch_assignment_notification_bg(claim_id: str, actor: dict[str, Any]) ->
             force_resend=False,
         )
     except Exception as exc:
-        logger.warning("Background assignment email task failed for %s: %s", claim_id, _sanitize_smtp_error(exc))
+        safe_err = _sanitize_smtp_error(exc)
+        logger.warning("Background assignment email task failed for %s: %s", claim_id, safe_err)
+        try:
+            db = mongo_manager.get_db()
+            db["return_claims"].update_one(
+                {"claim_id": claim_id},
+                {
+                    "$set": {
+                        "assignment_email_status": "failed",
+                        "assignment_delivery_state": "FAILED",
+                        "assignment_email_error": safe_err,
+                    }
+                },
+            )
+        except Exception:
+            pass
 
 
 def dispatch_delivery_agent_report_bg(claim_id: str, report: dict[str, Any], actor: dict[str, Any]) -> None:
@@ -918,7 +1361,170 @@ def dispatch_delivery_agent_report_bg(claim_id: str, report: dict[str, Any], act
             force_resend=False,
         )
     except Exception as exc:
-        logger.warning("Background report email task failed for %s: %s", claim_id, _sanitize_smtp_error(exc))
+        safe_err = _sanitize_smtp_error(exc)
+        logger.warning("Background report email task failed for %s: %s", claim_id, safe_err)
+        try:
+            db = mongo_manager.get_db()
+            db["return_claims"].update_one(
+                {"claim_id": claim_id},
+                {
+                    "$set": {
+                        "report_email_status": "failed",
+                        "report_delivery_state": "FAILED",
+                        "report_email_error": safe_err,
+                    }
+                },
+            )
+        except Exception:
+            pass
+
+
+def dispatch_supervisor_notification(
+    db: Database,
+    *,
+    claim_id: str,
+    supervisor_user_code: str,
+    subject: str,
+    message: str,
+    actor: dict[str, Any],
+    notification_type: str = "supervisor_notification",
+    force_resend: bool = False,
+) -> dict[str, Any]:
+    """
+    Dispatch a Supervisor email notification using canonical live MongoDB user resolution.
+    Respects single-recipient idempotency unless `force_resend=True` and logs failures safely.
+    """
+    supervisor, err_code, err_msg = resolve_canonical_user_recipient(
+        db,
+        user_code=supervisor_user_code,
+        required_role="Investigation Supervisor",
+        require_active=True,
+        require_verified=True,
+        allow_unset_verification=True,
+    )
+    if err_code is not None or supervisor is None:
+        raw_user = db["users"].find_one({"user_code": str(supervisor_user_code or "").strip()}, {"full_name": 1})
+        rec = _record_delivery_attempt(
+            db,
+            claim_id=claim_id,
+            notification_type=notification_type,
+            idempotency_key=None,
+            report_id=None,
+            report_version=None,
+            status_value="failed",
+            recipient_agent_id=supervisor_user_code,
+            recipient_name=(raw_user or {}).get("full_name"),
+            recipient_email=None,
+            trigger_mode="supervisor_notification",
+            actor=actor,
+            error_message=err_msg,
+        )
+        record_audit_event(
+            db,
+            actor_id=actor["user_code"],
+            actor_email=actor["email"],
+            event_type="SUPERVISOR_NOTIFICATION_FAILED",
+            record_ref=claim_id,
+            details={"delivery_id": rec["delivery_id"], "recipient_user_code": supervisor_user_code, "reason": err_code},
+        )
+        return rec
+
+    sup_name = supervisor["full_name"]
+    recipient_email = supervisor["email"]
+    idem_key = f"{notification_type}:{claim_id}:{supervisor_user_code}:{recipient_email}"
+
+    db["email_deliveries"].update_many(
+        {
+            "claim_id": claim_id,
+            "notification_type": notification_type,
+            "recipient_agent_id": supervisor_user_code,
+            "dedup_active": True,
+            "idempotency_key": {"$ne": idem_key},
+        },
+        {"$set": {"dedup_active": False}},
+    )
+
+    reserved, dup = _reserve_idempotent_slot(
+        db,
+        claim_id=claim_id,
+        notification_type=notification_type,
+        idempotency_key=idem_key,
+        report_id=None,
+        report_version=None,
+        recipient_agent_id=supervisor_user_code,
+        recipient_name=sup_name,
+        recipient_email=recipient_email,
+        trigger_mode="supervisor_notification",
+        actor=actor,
+        force_resend=force_resend,
+    )
+    if dup is not None:
+        return dup
+
+    settings = get_settings()
+    smtp_host = (settings.SMTP_HOST or "").strip()
+    smtp_username = (settings.SMTP_USERNAME or "").strip()
+    smtp_password = (settings.SMTP_PASSWORD or "").strip()
+    smtp_from_email = (settings.SMTP_FROM_EMAIL or smtp_username).strip()
+    smtp_from_name = (settings.SMTP_FROM_NAME or "RETURN SHIELD AI").strip()
+
+    if not smtp_host or not smtp_from_email:
+        msg = "SMTP service is not configured (SMTP_HOST and SMTP_FROM_EMAIL required in .env)."
+        db["email_deliveries"].update_one(
+            {"delivery_id": reserved["delivery_id"]},
+            {"$set": {"status": "failed", "dedup_active": False, "error_message": msg}},
+        )
+        return serialize_doc(db["email_deliveries"].find_one({"delivery_id": reserved["delivery_id"]})) or {}
+
+    email_msg = EmailMessage()
+    _apply_standard_headers(
+        email_msg,
+        subject=subject,
+        from_name=smtp_from_name,
+        from_email=smtp_from_email,
+        to_name=sup_name,
+        to_email=recipient_email,
+    )
+    email_msg.set_content(message)
+
+    sent_ok, attempts, send_err = _send_via_smtp_with_retries(
+        msg=email_msg,
+        host=smtp_host,
+        port=int(settings.SMTP_PORT),
+        username=smtp_username,
+        password=smtp_password,
+        use_tls=bool(settings.SMTP_USE_TLS),
+        timeout_sec=float(settings.SMTP_TIMEOUT_SECONDS),
+        max_retries=int(settings.SMTP_MAX_RETRIES),
+    )
+    done_at = datetime.now(timezone.utc)
+    if sent_ok:
+        db["email_deliveries"].update_one(
+            {"delivery_id": reserved["delivery_id"]},
+            {"$set": {"status": "sent", "dedup_active": True, "attempt_count": attempts, "sent_at": done_at, "error_message": None}},
+        )
+        record_audit_event(
+            db,
+            actor_id=actor["user_code"],
+            actor_email=actor["email"],
+            event_type="SUPERVISOR_NOTIFICATION_SENT",
+            record_ref=claim_id,
+            details={"delivery_id": reserved["delivery_id"], "recipient_user_code": supervisor_user_code, "attempts": attempts},
+        )
+    else:
+        db["email_deliveries"].update_one(
+            {"delivery_id": reserved["delivery_id"]},
+            {"$set": {"status": "failed", "dedup_active": False, "attempt_count": attempts, "error_message": send_err}},
+        )
+        record_audit_event(
+            db,
+            actor_id=actor["user_code"],
+            actor_email=actor["email"],
+            event_type="SUPERVISOR_NOTIFICATION_FAILED",
+            record_ref=claim_id,
+            details={"delivery_id": reserved["delivery_id"], "recipient_user_code": supervisor_user_code, "reason": send_err},
+        )
+    return serialize_doc(db["email_deliveries"].find_one({"delivery_id": reserved["delivery_id"]})) or {}
 
 
 def get_email_delivery_summary(
@@ -928,10 +1534,25 @@ def get_email_delivery_summary(
     report: dict[str, Any],
     include_recipient_email: bool = False,
 ) -> dict[str, Any]:
-    claim = report.get("claim") or {}
-    report_version = compute_report_version(report)
+    live_claim = db["return_claims"].find_one({"claim_id": claim_id})
+    claim = live_claim or (report.get("claim") or {})
+    report_version = compute_report_version({**report, "claim": serialize_doc(claim) or claim})
     assigned_id = str(claim.get("assigned_delivery_agent_id") or "").strip()
-    assigned_agent = db["users"].find_one({"user_code": assigned_id}) if assigned_id else None
+
+    live_agent, _, _ = (
+        resolve_canonical_user_recipient(
+            db,
+            user_code=assigned_id,
+            required_role="Delivery Agent",
+            require_active=False,
+            require_verified=False,
+        )
+        if assigned_id
+        else (None, "recipient_not_assigned", None)
+    )
+    raw_agent_doc = db["users"].find_one({"user_code": assigned_id}, {"password_hash": 0, "token_version": 0}) if assigned_id else None
+    current_name = (live_agent or raw_agent_doc or {}).get("full_name") if assigned_id else None
+    current_email = (live_agent or {}).get("email")
 
     latest_report_delivery = db["email_deliveries"].find_one(
         {"claim_id": claim_id, "notification_type": {"$in": ["investigation_report", None]}},
@@ -945,30 +1566,126 @@ def get_email_delivery_summary(
     history_out = [
         {
             "delivery_id": h.get("delivery_id"),
+            "email_type": h.get("email_type") or h.get("notification_type") or "investigation_report",
             "notification_type": h.get("notification_type") or "investigation_report",
+            "assigned_delivery_agent_id": h.get("assigned_delivery_agent_id") or h.get("recipient_agent_id"),
             "status": h.get("status"),
+            "delivery_state": h.get("delivery_state") or ("SMTP_ACCEPTED" if h.get("status") == "sent" else ("FAILED" if h.get("status") == "failed" else "QUEUED")),
+            "smtp_code": h.get("smtp_code"),
+            "smtp_response": h.get("smtp_response"),
+            "provider_queue_id": h.get("provider_queue_id"),
+            "provider_message_id": h.get("provider_message_id"),
+            "message_id": h.get("message_id"),
+            "inbox_delivery_verified": bool(h.get("inbox_delivery_verified", False)),
+            "recipient_agent_id": h.get("recipient_agent_id"),
+            "recipient_email": (h.get("recipient_email") if include_recipient_email else None),
+            "masked_recipient_email": h.get("masked_recipient_email") or mask_email_address(h.get("recipient_email")),
             "trigger_mode": h.get("trigger_mode"),
             "report_version": h.get("report_version"),
+            "attempt_count": h.get("attempt_count", 0),
+            "dispatched_at": h.get("dispatched_at").isoformat() if isinstance(h.get("dispatched_at"), datetime) else h.get("dispatched_at"),
+            "last_retry_at": h.get("last_retry_at").isoformat() if isinstance(h.get("last_retry_at"), datetime) else h.get("last_retry_at"),
             "sent_at": h.get("sent_at").isoformat() if isinstance(h.get("sent_at"), datetime) else h.get("sent_at"),
             "created_at": h.get("created_at").isoformat() if isinstance(h.get("created_at"), datetime) else h.get("created_at"),
             "error_message": h.get("error_message"),
+            "failure_reason": h.get("failure_reason") or h.get("error_message"),
         }
         for h in history
     ]
 
+    masked_current = mask_email_address(current_email)
     assignment_summary = serialize_doc(latest_assignment_delivery) if latest_assignment_delivery else None
-    if assignment_summary and not include_recipient_email:
-        assignment_summary["recipient_email"] = None
+    if assignment_summary:
+        hist_assign_email = str(assignment_summary.get("recipient_email") or "").strip().lower()
+        if assigned_id and current_email and (
+            assignment_summary.get("recipient_agent_id") != assigned_id
+            or (hist_assign_email and hist_assign_email != current_email)
+        ):
+            assignment_summary["stale_recipient_detected"] = True
+            assignment_summary["status"] = "pending"
+            assignment_summary["delivery_state"] = "QUEUED"
+            assignment_summary["smtp_code"] = None
+            assignment_summary["smtp_response"] = None
+            assignment_summary["provider_queue_id"] = None
+            assignment_summary["provider_message_id"] = None
+            assignment_summary["message_id"] = None
+            assignment_summary["inbox_delivery_verified"] = False
+            assignment_summary["retry_available"] = True
+            assignment_summary["sent_at"] = None
+            assignment_summary["assigned_delivery_agent_id"] = assigned_id
+            assignment_summary["recipient_agent_id"] = assigned_id
+            assignment_summary["recipient_name"] = current_name or assigned_id
+            assignment_summary["recipient_email"] = current_email if include_recipient_email else None
+            assignment_summary["masked_recipient_email"] = masked_current
+            assignment_summary["error_message"] = (
+                "Prior assignment notification targeted an older address/agent; retry to notify the current recipient."
+            )
+            assignment_summary["failure_reason"] = assignment_summary["error_message"]
+        else:
+            assignment_summary["email_type"] = "claim_assignment"
+            assignment_summary["assigned_delivery_agent_id"] = assigned_id or assignment_summary.get("recipient_agent_id")
+            assignment_summary["recipient_name"] = current_name or assignment_summary.get("recipient_name")
+            resolved_assign_email = current_email or assignment_summary.get("recipient_email")
+            assignment_summary["recipient_email"] = resolved_assign_email if include_recipient_email else None
+            assignment_summary["masked_recipient_email"] = mask_email_address(resolved_assign_email)
+            assignment_summary["delivery_state"] = assignment_summary.get("delivery_state") or (
+                "SMTP_ACCEPTED" if assignment_summary.get("status") == "sent" else ("FAILED" if assignment_summary.get("status") == "failed" else "QUEUED")
+            )
+            assignment_summary["inbox_delivery_verified"] = bool(assignment_summary.get("inbox_delivery_verified", False))
+            assignment_summary["retry_available"] = bool(assigned_id and assignment_summary.get("status") != "in_progress")
+            assignment_summary["failure_reason"] = assignment_summary.get("failure_reason") or assignment_summary.get("error_message")
+    elif assigned_id:
+        assignment_summary = {
+            "delivery_id": None,
+            "email_type": "claim_assignment",
+            "notification_type": "claim_assignment",
+            "assigned_delivery_agent_id": assigned_id,
+            "recipient_agent_id": assigned_id,
+            "recipient_name": current_name or assigned_id,
+            "recipient_email": (current_email if include_recipient_email else None),
+            "masked_recipient_email": masked_current,
+            "status": str(claim.get("assignment_email_status") or "pending"),
+            "delivery_state": str(claim.get("assignment_delivery_state") or "QUEUED"),
+            "inbox_delivery_verified": False,
+            "retry_available": True,
+            "attempt_count": 0,
+            "sent_at": None,
+            "error_message": claim.get("assignment_email_error"),
+            "failure_reason": claim.get("assignment_email_error"),
+        }
 
     latest = latest_report_delivery
+    latest_email_norm = str((latest or {}).get("recipient_email") or "").strip().lower()
+    latest_matches_current_recipient = bool(
+        latest
+        and assigned_id
+        and latest.get("recipient_agent_id") == assigned_id
+        and (not current_email or not latest_email_norm or latest_email_norm == current_email)
+    )
+
     if latest and (
-        latest.get("report_version") == report_version
-        or (not assigned_id and latest.get("status") == "recipient_not_assigned")
-        or (latest.get("status") == "failed" and latest.get("recipient_agent_id") == (assigned_id or None))
+        (not assigned_id and latest.get("status") == "recipient_not_assigned")
+        or (
+            latest_matches_current_recipient
+            and (
+                latest.get("report_version") == report_version
+                or latest.get("status") == "failed"
+            )
+        )
     ):
         ser = serialize_doc(latest) or {}
-        if not include_recipient_email:
-            ser["recipient_email"] = None
+        ser["email_type"] = "investigation_report"
+        ser["assigned_delivery_agent_id"] = assigned_id or ser.get("recipient_agent_id")
+        ser["recipient_name"] = current_name or ser.get("recipient_name")
+        resolved_rpt_email = current_email or ser.get("recipient_email")
+        ser["recipient_email"] = resolved_rpt_email if include_recipient_email else None
+        ser["masked_recipient_email"] = mask_email_address(resolved_rpt_email)
+        ser["delivery_state"] = ser.get("delivery_state") or (
+            "SMTP_ACCEPTED" if ser.get("status") == "sent" else ("FAILED" if ser.get("status") in ("failed", "recipient_not_assigned") else "QUEUED")
+        )
+        ser["inbox_delivery_verified"] = bool(ser.get("inbox_delivery_verified", False))
+        ser["retry_available"] = bool(assigned_id and ser.get("status") != "in_progress")
+        ser["failure_reason"] = ser.get("failure_reason") or ser.get("error_message")
         ser["current_report_version"] = report_version
         ser["assignment_notification"] = assignment_summary
         ser["history"] = history_out
@@ -978,31 +1695,52 @@ def get_email_delivery_summary(
         return {
             "delivery_id": None,
             "claim_id": claim_id,
+            "email_type": "investigation_report",
             "report_id": report.get("report_id"),
             "report_version": report_version,
             "current_report_version": report_version,
             "status": "recipient_not_assigned",
+            "delivery_state": "FAILED",
+            "inbox_delivery_verified": False,
+            "retry_available": False,
+            "assigned_delivery_agent_id": None,
             "recipient_agent_id": None,
             "recipient_name": None,
             "recipient_email": None,
+            "masked_recipient_email": None,
             "sent_at": None,
             "error_message": "No delivery agent assigned to this return claim.",
+            "failure_reason": "No delivery agent assigned to this return claim.",
             "assignment_notification": assignment_summary,
             "history": history_out,
         }
 
+    stale_note = None
+    if latest and not latest_matches_current_recipient:
+        stale_note = (
+            "Prior dispatch targeted a superseded email address or previous agent; resend to deliver to the current recipient."
+        )
+
     return {
         "delivery_id": None,
         "claim_id": claim_id,
+        "email_type": "investigation_report",
         "report_id": report.get("report_id"),
         "report_version": report_version,
         "current_report_version": report_version,
         "status": "pending",
+        "delivery_state": "QUEUED",
+        "inbox_delivery_verified": False,
+        "retry_available": True,
+        "assigned_delivery_agent_id": assigned_id,
         "recipient_agent_id": assigned_id,
-        "recipient_name": assigned_agent.get("full_name") if assigned_agent else assigned_id,
-        "recipient_email": (assigned_agent.get("email") if (assigned_agent and include_recipient_email) else None),
+        "recipient_name": current_name or assigned_id,
+        "recipient_email": (current_email if include_recipient_email else None),
+        "masked_recipient_email": masked_current,
         "sent_at": None,
-        "error_message": None,
+        "error_message": stale_note,
+        "failure_reason": stale_note,
+        "stale_recipient_detected": bool(stale_note),
         "assignment_notification": assignment_summary,
         "history": history_out,
     }
@@ -1018,13 +1756,36 @@ def create_and_send_email_verification(
 ) -> dict[str, Any]:
     """
     Issue a single-use, 30-minute SHA-256 hashed verification token and send the verification link
-    to the updated employee email address via SMTP. Never exposes or logs the raw verification token.
+    to the user's current MongoDB email address via SMTP. Never exposes or logs the raw verification token.
     """
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(minutes=30)
     user_code = str(user_doc["user_code"])
-    full_name = str(user_doc.get("full_name") or user_code)
-    clean_email = target_email.strip().lower()
+
+    live_user, err_code, err_msg_lookup = resolve_canonical_user_recipient(
+        db,
+        user_code=user_code,
+        require_active=False,
+        require_verified=False,
+    )
+    if err_code is not None or live_user is None:
+        record_audit_event(
+            db,
+            actor_id=actor["user_code"],
+            actor_email=actor["email"],
+            event_type="EMPLOYEE_EMAIL_VERIFICATION_FAILED",
+            record_ref=user_code,
+            details={"reason": err_code or "invalid_or_missing_email"},
+        )
+        return {
+            "verification_id": None,
+            "verification_email_status": "failed",
+            "verification_expires_at": expires_at.isoformat(),
+            "error_message": err_msg_lookup or "Employee email address is missing or invalid.",
+        }
+
+    full_name = live_user["full_name"]
+    clean_email = live_user["email"]
 
     # Invalidate any prior unused tokens for this user
     db["email_verification_tokens"].update_many(
@@ -1077,9 +1838,14 @@ def create_and_send_email_verification(
         }
 
     email_msg = EmailMessage()
-    email_msg["Subject"] = "RETURN SHIELD AI - Verify Your Updated Email Address"
-    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
-    email_msg["To"] = formataddr((full_name, clean_email))
+    _apply_standard_headers(
+        email_msg,
+        subject="RETURN SHIELD AI - Verify Your Updated Email Address",
+        from_name=smtp_from_name,
+        from_email=smtp_from_email,
+        to_name=full_name,
+        to_email=clean_email,
+    )
     email_msg.set_content(
         f"Dear {full_name},\n\n"
         f"An administrator has updated the email address on your Return Shield AI account ({user_code}) to {clean_email}.\n\n"
@@ -1165,10 +1931,33 @@ def send_password_reset_otp_email(
     smtp_from_name = (settings.SMTP_FROM_NAME or "RETURN SHIELD AI").strip()
 
     user_code = str(user_doc["user_code"])
-    full_name = str(user_doc.get("full_name") or user_code)
-    clean_email = target_email.strip().lower()
     now = datetime.now(timezone.utc)
     delivery_id = f"EML-OTP-{uuid4().hex[:8].upper()}"
+
+    live_user, err_code, err_lookup = resolve_canonical_user_recipient(
+        db,
+        user_code=user_code,
+        require_active=True,
+        require_verified=False,
+    )
+    if err_code is not None or live_user is None:
+        db["email_deliveries"].insert_one({
+            "delivery_id": delivery_id,
+            "claim_id": None,
+            "notification_type": "password_reset_otp",
+            "recipient_agent_id": user_code,
+            "recipient_name": user_doc.get("full_name") or user_code,
+            "recipient_email": None,
+            "status": "failed",
+            "dedup_active": False,
+            "attempt_count": 0,
+            "error_message": err_lookup or "Recipient email is missing or invalid.",
+            "created_at": now,
+        })
+        return {"sent": False, "delivery_id": delivery_id, "error_message": err_lookup}
+
+    full_name = live_user["full_name"]
+    clean_email = live_user["email"]
 
     if not smtp_host or not smtp_from_email:
         err_msg = "SMTP service is not configured."
@@ -1225,13 +2014,18 @@ def send_password_reset_otp_email(
 </html>"""
 
     email_msg = EmailMessage()
-    email_msg["Subject"] = "RETURN SHIELD AI — Password Reset Verification Code"
-    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
-    email_msg["To"] = formataddr((full_name, clean_email))
+    _apply_standard_headers(
+        email_msg,
+        subject="RETURN SHIELD AI — Password Reset Verification Code",
+        from_name=smtp_from_name,
+        from_email=smtp_from_email,
+        to_name=full_name,
+        to_email=clean_email,
+    )
     email_msg.set_content(plain_body)
     email_msg.add_alternative(html_body, subtype="html")
 
-    sent_ok, attempts, err_msg = _send_via_smtp_with_retries(
+    sent_ok, attempts, err_msg, _ = _send_via_smtp_with_telemetry(
         msg=email_msg,
         host=smtp_host,
         port=int(settings.SMTP_PORT),
@@ -1283,10 +2077,33 @@ def send_password_changed_confirmation_email(
     smtp_from_name = (settings.SMTP_FROM_NAME or "RETURN SHIELD AI").strip()
 
     user_code = str(user_doc["user_code"])
-    full_name = str(user_doc.get("full_name") or user_code)
-    clean_email = target_email.strip().lower()
     now = datetime.now(timezone.utc)
     delivery_id = f"EML-PWD-{uuid4().hex[:8].upper()}"
+
+    live_user, err_code, err_lookup = resolve_canonical_user_recipient(
+        db,
+        user_code=user_code,
+        require_active=False,
+        require_verified=False,
+    )
+    if err_code is not None or live_user is None:
+        db["email_deliveries"].insert_one({
+            "delivery_id": delivery_id,
+            "claim_id": None,
+            "notification_type": "password_changed_confirmation",
+            "recipient_agent_id": user_code,
+            "recipient_name": user_doc.get("full_name") or user_code,
+            "recipient_email": None,
+            "status": "failed",
+            "dedup_active": False,
+            "attempt_count": 0,
+            "error_message": err_lookup or "Recipient email is missing or invalid.",
+            "created_at": now,
+        })
+        return {"sent": False, "delivery_id": delivery_id, "error_message": err_lookup}
+
+    full_name = live_user["full_name"]
+    clean_email = live_user["email"]
 
     if not smtp_host or not smtp_from_email:
         err_msg = "SMTP service is not configured."
@@ -1341,13 +2158,18 @@ def send_password_changed_confirmation_email(
 </html>"""
 
     email_msg = EmailMessage()
-    email_msg["Subject"] = "RETURN SHIELD AI — Password Changed Successfully"
-    email_msg["From"] = formataddr((smtp_from_name, smtp_from_email))
-    email_msg["To"] = formataddr((full_name, clean_email))
+    _apply_standard_headers(
+        email_msg,
+        subject="RETURN SHIELD AI — Password Changed Successfully",
+        from_name=smtp_from_name,
+        from_email=smtp_from_email,
+        to_name=full_name,
+        to_email=clean_email,
+    )
     email_msg.set_content(plain_body)
     email_msg.add_alternative(html_body, subtype="html")
 
-    sent_ok, attempts, err_msg = _send_via_smtp_with_retries(
+    sent_ok, attempts, err_msg, _ = _send_via_smtp_with_telemetry(
         msg=email_msg,
         host=smtp_host,
         port=int(settings.SMTP_PORT),

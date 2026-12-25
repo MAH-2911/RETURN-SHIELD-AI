@@ -106,10 +106,11 @@ def create_and_assign_claim_record(
     now = datetime.now(timezone.utc)
 
     if selected_agent_override is not None:
-        selected_agent = selected_agent_override
+        selected_agent = db["users"].find_one({"user_code": selected_agent_override["user_code"]})
     elif eligible_agents_pool is not None:
         import secrets
-        selected_agent = secrets.choice(eligible_agents_pool) if eligible_agents_pool else None
+        picked = secrets.choice(eligible_agents_pool) if eligible_agents_pool else None
+        selected_agent = db["users"].find_one({"user_code": picked["user_code"]}) if picked else None
     else:
         selected_agent = select_random_eligible_delivery_agent(db)
 
@@ -152,8 +153,11 @@ def create_and_assign_claim_record(
         "assignment_status": "assigned" if selected_agent else "delivery_assignment_pending",
         "assignment_method": "automatic_random" if selected_agent else None,
         "assigned_at": now if selected_agent else None,
+        "assignment_epoch": 1 if selected_agent else 0,
         "assignment_email_status": "pending" if selected_agent else "recipient_not_assigned",
+        "assignment_delivery_state": "QUEUED" if selected_agent else "FAILED",
         "report_email_status": "pending" if selected_agent else "recipient_not_assigned",
+        "report_delivery_state": "QUEUED" if selected_agent else "FAILED",
         "investigation_notes": [],
         "workflow_history": [
             {

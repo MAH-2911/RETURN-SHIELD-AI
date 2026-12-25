@@ -3,7 +3,7 @@ import io
 import smtplib
 import zipfile
 import openpyxl
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _build_xlsx(headers: list[str], rows: list[list[object]]) -> bytes:
@@ -20,7 +20,7 @@ def _build_xlsx(headers: list[str], rows: list[list[object]]) -> bytes:
 
 def test_bulk_import_template_validation_and_error_report(client, test_db):
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # Unauthorized & Delivery Agent forbidden
     assert client.get("/api/v1/claims/bulk-import/template").status_code == 401
@@ -153,7 +153,7 @@ def test_bulk_import_execution_assignment_emails_rbac_concurrency_and_no_agent(c
     admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv1_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv1_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # Create a second eligible verified Delivery Agent so automatic assignment distributes across >1 eligible agent
     dlv2_resp = client.post(
@@ -162,7 +162,7 @@ def test_bulk_import_execution_assignment_emails_rbac_concurrency_and_no_agent(c
         json={
             "full_name": "Bulk Test Courier Two",
             "email": "bulk.courier2@returnshield.in",
-            "password": "Delivery@1234",
+            "password": TEST_DELIVERY_PASSWORD,
             "role": "Delivery Agent",
             "is_active": True,
             "email_verified": True,
@@ -170,7 +170,7 @@ def test_bulk_import_execution_assignment_emails_rbac_concurrency_and_no_agent(c
     )
     assert dlv2_resp.status_code == 201
     dlv2_code = dlv2_resp.json()["user_code"]
-    dlv2_hdr = auth_headers(client, "bulk.courier2@returnshield.in", "Delivery@1234")
+    dlv2_hdr = auth_headers(client, "bulk.courier2@returnshield.in", TEST_DELIVERY_PASSWORD)
 
     headers = [
         "customer_name*", "customer_email*", "shipping_city*", "shipping_pin*",

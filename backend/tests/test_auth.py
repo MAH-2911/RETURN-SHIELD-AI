@@ -1,4 +1,4 @@
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def test_login_success_and_me(client):
@@ -372,7 +372,7 @@ def test_admin_edit_employee_email_verification_rbac_and_guards(client, test_db,
     sys_admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv1_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv1_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # Create a dedicated Delivery Agent for email update & verification testing
     old_email = "edit.target.dlv@returnshield.in"
@@ -383,7 +383,7 @@ def test_admin_edit_employee_email_verification_rbac_and_guards(client, test_db,
         json={
             "full_name": "Edit Target Courier",
             "email": old_email,
-            "password": "Delivery@1234",
+            "password": TEST_DELIVERY_PASSWORD,
             "role": "Delivery Agent",
             "is_active": True,
             "email_verified": True,

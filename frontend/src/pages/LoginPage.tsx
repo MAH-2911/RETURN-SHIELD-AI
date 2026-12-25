@@ -207,30 +207,34 @@ function LoginCardBody() {
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDemoAccounts ? 'rotate-180' : ''}`} />
           </button>
           {showDemoAccounts && (
-            <div className="flex flex-wrap gap-1.5 pt-2 justify-center">
-              {[
-                { label: 'Admin', email: 'admin@returnshield.in', pw: 'Admin@1234' },
-                { label: 'Senior Analyst', email: 'ananya.sharma@returnshield.in', pw: 'Analyst@1234' },
-                { label: 'Supervisor', email: 'vikram.nair@returnshield.in', pw: 'Supervisor@1234' },
-                { label: 'Delivery Agent', email: 'delivery.pune01@returnshield.in', pw: 'Delivery@1234' },
-              ].map((acct) => (
-                <button
-                  key={acct.label}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acct.email)
-                    setPassword(acct.pw)
-                    setError(null)
-                  }}
-                  className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
-                    isDark
-                      ? 'bg-[#0B1420] border-[#263448] text-[#CBD5E1] hover:border-[#8B7CF6] hover:text-white'
-                      : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#334155] hover:border-[#3B82F6]'
-                  }`}
-                >
-                  {acct.label}
-                </button>
-              ))}
+            <div className="space-y-2 pt-2">
+              <div className="flex flex-wrap gap-1.5 justify-center">
+                {[
+                  { label: 'Admin', email: 'admin@returnshield.in', pw: 'Admin@1234' },
+                  { label: 'Senior Analyst', email: 'ananya.sharma@returnshield.in', pw: 'Analyst@1234' },
+                  { label: 'Supervisor', email: 'vikram.nair@returnshield.in', pw: 'Supervisor@1234' },
+                ].map((acct) => (
+                  <button
+                    key={acct.label}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acct.email)
+                      setPassword(acct.pw)
+                      setError(null)
+                    }}
+                    className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
+                      isDark
+                        ? 'bg-[#0B1420] border-[#263448] text-[#CBD5E1] hover:border-[#8B7CF6] hover:text-white'
+                        : 'bg-[#F8FAFC] border-[#CBD5E1] text-[#334155] hover:border-[#3B82F6]'
+                    }`}
+                  >
+                    {acct.label}
+                  </button>
+                ))}
+              </div>
+              <p className={`text-[10.5px] text-center ${isDark ? 'text-[#64748B]' : 'text-[#64748B]'}`}>
+                Delivery Agents sign in using their administrator-assigned email and password.
+              </p>
             </div>
           )}
         </div>

@@ -3,7 +3,7 @@ import io
 from PIL import Image
 from app.audit.logger import verify_audit_chain
 from app.core.workflow import assign_delivery_agent_atomically
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _create_claim_via_api(client, hdr, reason="Empty box at pickup doorstep.") -> dict:
@@ -138,7 +138,7 @@ def test_strict_rbac_isolation_gates_and_supervisor_approval_workflow(client, te
     admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv1_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv1_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # Ensure a second verified delivery agent exists for cross-agent isolation test
     dlv2_email = "delivery.mumbai02@returnshield.in"
@@ -148,14 +148,14 @@ def test_strict_rbac_isolation_gates_and_supervisor_approval_workflow(client, te
         json={
             "full_name": "Rohan Courier Mumbai",
             "email": dlv2_email,
-            "password": "Delivery@1234",
+            "password": TEST_DELIVERY_PASSWORD,
             "role": "Delivery Agent",
             "is_active": True,
             "email_verified": False,  # keep unverified so auto-assign deterministically picks USR-DLV-01
         },
     )
     assert dlv2_resp.status_code == 201
-    dlv2_hdr = auth_headers(client, dlv2_email, "Delivery@1234")
+    dlv2_hdr = auth_headers(client, dlv2_email, TEST_DELIVERY_PASSWORD)
 
     clm = _create_claim_via_api(client, analyst_hdr, reason="Strict workflow RBAC and feedback gate test.")
     claim_id = clm["claim_id"]

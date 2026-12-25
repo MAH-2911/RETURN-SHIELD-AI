@@ -10,7 +10,7 @@ from app.audit.logger import verify_audit_chain
 from app.core.config import get_settings
 from app.services import email_service
 from app.services.report_service import build_investigation_report
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _extract_pdf_text(pdf_bytes: bytes) -> str:
@@ -86,7 +86,7 @@ def _create_claim_auto(client, hdr, *, is_synthetic: bool = True) -> dict:
 def test_email_delivery_auto_assignment_privacy_rbac_resend_and_audit(client, test_db, monkeypatch):
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     monkeypatch.setenv("SMTP_HOST", "smtp.mock.local")
     monkeypatch.setenv("SMTP_PORT", "587")
@@ -135,7 +135,7 @@ def test_email_delivery_auto_assignment_privacy_rbac_resend_and_audit(client, te
 
     parsed_assign_email = message_from_bytes(sent_messages[0])
     assert parsed_assign_email["Subject"] == f"RETURN SHIELD AI - New Return Inspection Assignment - {claim_id}"
-    assert "delivery.pune01@returnshield.in" in parsed_assign_email["To"]
+    assert TEST_DELIVERY_EMAIL in parsed_assign_email["To"]
     assign_body = ""
     assign_attachments = []
     for part in parsed_assign_email.walk():
@@ -165,7 +165,7 @@ def test_email_delivery_auto_assignment_privacy_rbac_resend_and_audit(client, te
     # Verify exact subject, body, and privacy-filtered PDF attachment from automatic forwarding dispatch
     parsed_email = message_from_bytes(sent_messages[1])
     assert parsed_email["Subject"] == f"RETURN SHIELD AI - Return Investigation Report - {claim_id}"
-    assert "delivery.pune01@returnshield.in" in parsed_email["To"]
+    assert TEST_DELIVERY_EMAIL in parsed_email["To"]
 
     body_text = ""
     pdf_attachment = b""
@@ -198,7 +198,7 @@ def test_email_delivery_auto_assignment_privacy_rbac_resend_and_audit(client, te
     ana_rpt = client.get(f"/api/v1/reports/{claim_id}", headers=analyst_hdr).json()
     assert ana_rpt["email_delivery"]["recipient_email"] is None
     sup_rpt = client.get(f"/api/v1/reports/{claim_id}", headers=sup_hdr).json()
-    assert sup_rpt["email_delivery"]["recipient_email"] == "delivery.pune01@returnshield.in"
+    assert sup_rpt["email_delivery"]["recipient_email"] == TEST_DELIVERY_EMAIL
     assert sup_rpt["email_delivery"]["assignment_notification"]["status"] == "sent"
 
     # 3. Authorized Supervisor explicit resend dispatches an updated privacy-filtered PDF
@@ -422,3 +422,67 @@ def test_gmail_password_normalization_and_auth_plain_no_disconnect_masking(monke
     assert "16-character Gmail App Password" in (err or "")
     assert "detected 15 chars" in (err or "")
     assert "abcd" not in (err or "")
+
+
+def test_smtp_refused_recipient_headers_and_bg_failure_not_swallowed(test_db, monkeypatch):
+    from email.message import EmailMessage
+
+    class RefusingSMTP:
+        def __init__(self, host, port, timeout=15):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def ehlo(self):
+            return (250, b"OK")
+
+        def starttls(self, context=None):
+            return (220, b"Ready")
+
+        def login(self, user, pwd):
+            return (235, b"OK")
+
+        def send_message(self, msg):
+            return {"bad.recipient@example.com": (550, b"5.1.1 The email account does not exist")}
+
+    monkeypatch.setattr(smtplib, "SMTP", RefusingSMTP)
+    msg = EmailMessage()
+    email_service._apply_standard_headers(
+        msg,
+        subject="Header & Refusal Check",
+        from_name="RETURN SHIELD AI",
+        from_email="sender@gmail.com",
+        to_name="Courier",
+        to_email="bad.recipient@example.com",
+    )
+    assert msg.get("Message-ID") and msg.get("Date") and msg.get("Reply-To")
+    msg.set_content("Plain body")
+    msg.add_alternative("<p>HTML body</p>", subtype="html")
+
+    ok, attempts, err, meta = email_service._send_via_smtp_with_telemetry(
+        msg=msg,
+        host="smtp.mock.local",
+        port=587,
+        username="sender@gmail.com",
+        password="MockPassword16Chr",
+        use_tls=True,
+        timeout_sec=10.0,
+        max_retries=1,
+    )
+    assert ok is False
+    assert meta["delivery_state"] == "BOUNCED"
+    assert meta["smtp_code"] == 550
+    assert "550" in (err or "")
+
+    # Background task unexpected exception MUST persist assignment_email_status='failed', NOT stay pending
+    test_db["return_claims"].update_one({"claim_id": "CLM-2085"}, {"$set": {"assignment_email_status": "pending"}})
+    with monkeypatch.context() as mp:
+        mp.setattr(email_service, "dispatch_assignment_notification", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("Simulated BG failure")))
+        email_service.dispatch_assignment_notification_bg("CLM-2085", {"user_code": "USR-ANANYA-04", "email": "ananya.sharma@returnshield.in"})
+    clm_after = test_db["return_claims"].find_one({"claim_id": "CLM-2085"})
+    assert clm_after["assignment_email_status"] == "failed"
+    assert clm_after["assignment_delivery_state"] == "FAILED"

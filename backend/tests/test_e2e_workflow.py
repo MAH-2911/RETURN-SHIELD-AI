@@ -1,6 +1,6 @@
 import io
 from PIL import Image
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def test_mandatory_end_to_end_workflow(client, test_db):
@@ -128,7 +128,7 @@ def test_mandatory_end_to_end_workflow(client, test_db):
     assert fwd_resp.json()["status"] == "AWAITING_DELIVERY_AGENT_FEEDBACK"
 
     # 14. Delivery Agent uploads mandatory inspection image and submits operational inspection feedback
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
     dlv_buf = io.BytesIO()
     Image.new("RGB", (240, 180), color=(180, 200, 220)).save(dlv_buf, format="PNG")
     dlv_buf.seek(0)

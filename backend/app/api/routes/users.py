@@ -248,6 +248,41 @@ def update_employee_email(
                 "$inc": {"token_version": 1},
             },
         )
+        # Invalidate old-email idempotency locks so existing claims can notify the new address once verified
+        db["email_deliveries"].update_many(
+            {
+                "recipient_agent_id": clean_code,
+                "dedup_active": True,
+                "recipient_email": {"$ne": new_email},
+            },
+            {"$set": {"dedup_active": False}},
+        )
+        db["return_claims"].update_many(
+            {
+                "assigned_delivery_agent_id": clean_code,
+                "status": {"$nin": ["ACCEPTED", "REJECTED"]},
+            },
+            {
+                "$set": {
+                    "assignment_email_status": "pending",
+                    "assignment_email_error": None,
+                    "updated_at": now,
+                }
+            },
+        )
+        db["return_claims"].update_many(
+            {
+                "assigned_delivery_agent_id": clean_code,
+                "forwarded_to_supervisor": True,
+                "status": {"$nin": ["ACCEPTED", "REJECTED"]},
+            },
+            {
+                "$set": {
+                    "report_email_status": "pending",
+                    "report_email_error": None,
+                }
+            },
+        )
     except DuplicateKeyError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

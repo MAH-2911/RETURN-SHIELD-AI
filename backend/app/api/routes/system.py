@@ -6,7 +6,7 @@ from pymongo.database import Database
 from app.agents.orchestrator import get_active_policy
 from app.api.deps import get_current_user, require_admin
 from app.audit.logger import record_audit_event
-from app.core.config import get_settings, resolve_runtime_config
+from app.core.config import get_effective_jwt_secret, get_settings, resolve_runtime_config
 from app.cv.evidence import get_tesseract_version, is_tesseract_available, resolve_tesseract_cmd
 from app.database.mongodb import get_database, mongo_manager, serialize_doc
 from app.schemas.domain import SystemSettingsUpdate
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/system", tags=["System & Health"])
 def system_health(db: Database = Depends(get_database)):
     ok, latency_ms, err = mongo_manager.ping()
     settings = get_settings()
+    _, jwt_fallback = get_effective_jwt_secret(settings)
     runtime = resolve_runtime_config(db if ok else None)
     return {
         "status": "healthy" if ok else "degraded",
@@ -51,6 +52,8 @@ def system_health(db: Database = Depends(get_database)):
             "smtp_password_normalized_length": len(_normalize_smtp_password(settings.SMTP_HOST, settings.SMTP_PASSWORD)),
             "smtp_sender_matches_username": (settings.SMTP_USERNAME or "").strip().lower() == (settings.SMTP_FROM_EMAIL or "").strip().lower(),
             "smtp_env_file_sources": [str(p) for p in (settings.model_config.get("env_file") or [])],
+            "jwt_secret_configured": not jwt_fallback,
+            "jwt_using_dev_fallback": jwt_fallback,
         },
     }
 

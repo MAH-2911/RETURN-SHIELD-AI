@@ -712,10 +712,11 @@ def admin_safe_assign_delivery_agent(
 
     cur_id = (claim.get("assigned_delivery_agent_id") or "").strip() or None
     cur_agent = db["users"].find_one({"user_code": cur_id}) if cur_id else None
-    if cur_id and is_delivery_agent_eligible(cur_agent):
+    cur_is_eligible = bool(cur_id and is_delivery_agent_eligible(cur_agent))
+    if cur_is_eligible and not payload.force_reassign:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Assigned Delivery Agent account is active and eligible; reassignment is permitted only when unassigned or ineligible.",
+            detail="Assigned Delivery Agent account is active and eligible; reassignment requires force_reassign=true or an unassigned/ineligible agent.",
         )
 
     if payload.delivery_agent_id:
@@ -725,20 +726,38 @@ def admin_safe_assign_delivery_agent(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Target Delivery Agent is ineligible (must be active, allowed, and email verified).",
             )
-    else:
-        candidate = select_random_eligible_delivery_agent(db)
-        if not candidate:
+        if cur_id and candidate and candidate.get("user_code") == cur_id and payload.force_reassign:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No eligible active verified Delivery Agent account exists.",
+                detail="Target Delivery Agent is already assigned to this claim.",
+            )
+    else:
+        eligible_list = [
+            u for u in db["users"].find({"role": "Delivery Agent"})
+            if is_delivery_agent_eligible(u) and (not cur_id or u.get("user_code") != cur_id)
+        ]
+        if eligible_list:
+            import secrets
+            candidate = secrets.choice(eligible_list)
+        else:
+            candidate = select_random_eligible_delivery_agent(db)
+        if not candidate or (cur_id and payload.force_reassign and candidate.get("user_code") == cur_id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No alternative eligible active verified Delivery Agent account exists.",
             )
 
+    assign_method = (
+        "admin_manual_reassignment"
+        if cur_is_eligible and payload.force_reassign
+        else ("admin_ineligible_recovery" if cur_id else "admin_pending_assignment")
+    )
     updated = assign_delivery_agent_atomically(
         db,
         claim_id=claim_id,
         agent_doc=candidate,
         actor=current_user,
-        method="admin_ineligible_recovery" if cur_id else "admin_pending_assignment",
+        method=assign_method,
         reason=payload.reason,
         require_unassigned=(cur_id is None),
     )
@@ -749,11 +768,10 @@ def admin_safe_assign_delivery_agent(
         )
 
     actor_snap = {"user_code": current_user["user_code"], "email": current_user["email"]}
+    background_tasks.add_task(dispatch_assignment_notification_bg, claim_id, actor_snap)
     if updated.get("forwarded_to_supervisor"):
         rpt = build_investigation_report(db, claim_id)
         background_tasks.add_task(dispatch_delivery_agent_report_bg, claim_id, rpt, actor_snap)
-    else:
-        background_tasks.add_task(dispatch_assignment_notification_bg, claim_id, actor_snap)
 
     publish_workflow_event(
         "claim_assigned",

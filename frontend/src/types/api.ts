@@ -246,40 +246,97 @@ export interface PolicyDoc {
 }
 
 export type EmailDeliveryStatus = 'sent' | 'pending' | 'failed' | 'recipient_not_assigned'
+export type EmailDeliveryState =
+  | 'QUEUED'
+  | 'DISPATCHING'
+  | 'SMTP_ACCEPTED'
+  | 'DELIVERED'
+  | 'DEFERRED'
+  | 'BOUNCED'
+  | 'REJECTED'
+  | 'FAILED'
+  | 'UNKNOWN'
 
 export interface EmailDeliverySummary {
   delivery_id?: string | null
   claim_id: string
+  email_type?: string
   notification_type?: string
+  assigned_delivery_agent_id?: string | null
   report_id?: string
   report_version?: string
   current_report_version?: string
   status: EmailDeliveryStatus
+  delivery_state?: EmailDeliveryState | string
+  smtp_code?: number | null
+  smtp_response?: string | null
+  provider_queue_id?: string | null
+  provider_message_id?: string | null
+  message_id?: string | null
+  inbox_delivery_verified?: boolean
+  retry_available?: boolean
   recipient_agent_id?: string | null
   recipient_name?: string | null
   recipient_email?: string | null
+  masked_recipient_email?: string | null
   trigger_mode?: string
   attempt_count?: number
   duplicate_prevented?: boolean
+  dispatched_at?: string | null
+  last_retry_at?: string | null
   sent_at?: string | null
   error_message?: string | null
+  failure_reason?: string | null
+  stale_recipient_detected?: boolean
   assignment_notification?: {
-    delivery_id?: string
+    delivery_id?: string | null
+    email_type?: string
+    assigned_delivery_agent_id?: string | null
+    recipient_agent_id?: string | null
+    recipient_name?: string | null
+    recipient_email?: string | null
+    masked_recipient_email?: string | null
     status: EmailDeliveryStatus
+    delivery_state?: EmailDeliveryState | string
+    smtp_code?: number | null
+    smtp_response?: string | null
+    provider_queue_id?: string | null
+    provider_message_id?: string | null
+    message_id?: string | null
+    inbox_delivery_verified?: boolean
+    retry_available?: boolean
     attempt_count?: number
+    dispatched_at?: string | null
+    last_retry_at?: string | null
     sent_at?: string | null
     error_message?: string | null
+    failure_reason?: string | null
+    stale_recipient_detected?: boolean
     created_at?: string | null
   } | null
   history?: Array<{
     delivery_id: string
+    email_type?: string
     notification_type?: string
+    assigned_delivery_agent_id?: string | null
     status: EmailDeliveryStatus
+    delivery_state?: EmailDeliveryState | string
+    smtp_code?: number | null
+    smtp_response?: string | null
+    provider_queue_id?: string | null
+    provider_message_id?: string | null
+    message_id?: string | null
+    inbox_delivery_verified?: boolean
+    masked_recipient_email?: string | null
     trigger_mode?: string
     report_version?: string
+    attempt_count?: number
+    dispatched_at?: string | null
+    last_retry_at?: string | null
     sent_at?: string | null
     created_at?: string | null
     error_message?: string | null
+    failure_reason?: string | null
   }>
 }
 

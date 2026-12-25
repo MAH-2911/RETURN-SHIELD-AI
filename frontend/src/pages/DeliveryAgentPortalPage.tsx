@@ -227,6 +227,22 @@ export function DeliveryAgentPortalPage() {
           <p className="font-body text-body-md text-text-secondary">
             View strictly assigned return pickups, upload mandatory physical inspection photographs, and submit one verified feedback record per claim.
           </p>
+          {user && (
+            <div
+              data-testid="delivery-agent-account-email"
+              className="mt-1 inline-flex flex-wrap items-center gap-2 text-[12px] text-text-secondary"
+            >
+              <span>Account: <span className="font-mono text-text-primary">{user.user_code}</span></span>
+              <span>· Notification Email: <span className="font-mono text-text-primary">{user.email}</span></span>
+              <span
+                className={`px-1.5 py-0.5 rounded-xs text-[10px] font-label border border-border ${
+                  user.email_verified ? 'bg-risk-low-bg text-risk-low-text' : 'bg-risk-medium-bg text-risk-medium-text'
+                }`}
+              >
+                {user.email_verified ? 'Verified' : 'Unverified'}
+              </span>
+            </div>
+          )}
         </div>
         <span className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-xs bg-surface-secondary border border-border text-label-md font-label">
           <Truck className="w-4 h-4 text-primary" />

@@ -5,7 +5,7 @@ import openpyxl
 from pymongo.errors import DuplicateKeyError
 from app.core.claim_identity import migrate_canonical_claim_fingerprints
 from app.database.mongodb import ensure_indexes
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _build_xlsx(headers: list[str], rows: list[list[object]]) -> bytes:
@@ -23,7 +23,7 @@ def test_analyst_only_claim_creation_rbac_matrix(client, test_db):
     admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # Seed temporary customer + order for RBAC matrix
     cust = client.post(

@@ -7,7 +7,7 @@ import openpyxl
 from PIL import Image
 import pytest
 from app.services.bulk_zip_package import get_preview_staging_root
-from tests.conftest import auth_headers
+from tests.conftest import TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD, auth_headers
 
 
 def _make_img(fmt: str = "JPEG", color: tuple[int, int, int] = (200, 120, 90), size: tuple[int, int] = (180, 140)) -> bytes:
@@ -51,7 +51,7 @@ def test_zip_security_validation_missing_corrupt_and_rbac(client, test_db):
     admin_hdr = auth_headers(client, "admin@returnshield.in", "Admin@1234")
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     # 1. RBAC: ONLY Analyst can download ZIP template
     assert client.get("/api/v1/claims/bulk-import/zip-template").status_code == 401
@@ -237,7 +237,7 @@ def test_full_zip_e2e_multi_claim_evidence_workflow_concurrency_cleanup_and_rbac
 
     analyst_hdr = auth_headers(client, "ananya.sharma@returnshield.in", "Analyst@1234")
     sup_hdr = auth_headers(client, "vikram.nair@returnshield.in", "Supervisor@1234")
-    dlv_hdr = auth_headers(client, "delivery.pune01@returnshield.in", "Delivery@1234")
+    dlv_hdr = auth_headers(client, TEST_DELIVERY_EMAIL, TEST_DELIVERY_PASSWORD)
 
     rows = [
         ["E2E Cust 1", "zip.e2e.1@example.in", "Pune", "411038", "ORD-8401", "WH-400BLK", "Studio Headphones", 4999, "2026-12-01", "2026-12-04", "2026-12-06", "Damaged in Transit", "Damaged headband hinge.", 4999, "UPI", "c1_a.jpg", "Headband hinge photo"],
